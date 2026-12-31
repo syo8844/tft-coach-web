@@ -4,14 +4,14 @@
 Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `threading`, `re`)만 사용하므로 **`pip install`이 필요 없습니다.**
 
 - **크기 조절**: 헤더 2줄의 **`소` / `중` / `대`** 프리셋 · **`−` / `+`** · **`Ctrl + 마우스 휠`** · 테두리/`◢` 그립 드래그 (마지막 크기·위치 기억)
-- **자동 업데이트 확인**: 새 버전이 있으면 헤더 아래 **`⬆ 업데이트`** 배너 표시
+- **원클릭 자동 업데이트**: 새 버전이 있으면 헤더 아래 **`⬆ 자동 업데이트`** 배너 표시 → 클릭 한 번으로 새 EXE 다운로드(진행률) → **SHA256 검증** → 기존 EXE 교체 → 자동 재실행 (배포 EXE 기준 · 소스 `python overlay.py` 실행 중에는 브라우저 다운로드로 안내)
 - **게임 자동 감지**: Riot Live Client Data(2999) + LCU `lockfile` 보조 감지 (실패 원인을 1줄로 표시)
 
 ---
 
 ## ⬇️ 가장 쉬운 방법 — EXE 하나만 받아 실행 (Python 설치 불필요)
 
-**👉 다운로드: [TFTCoachOverlay.exe (overlay-v1.0.0)](https://github.com/syo8844/tft-coach-web/releases/download/overlay-v1.0.0/TFTCoachOverlay.exe)**
+**👉 다운로드: [TFTCoachOverlay.exe (항상 최신 릴리스)](https://github.com/syo8844/tft-coach-web/releases/latest/download/TFTCoachOverlay.exe)**
 (릴리스 페이지: <https://github.com/syo8844/tft-coach-web/releases/latest> · Windows 10/11 64비트용 단일 실행 파일 · 약 12~15MB)
 
 1. 위 링크에서 **`TFTCoachOverlay.exe`** 를 내려받아 원하는 폴더에 둡니다. (설치 과정 없음 · Python 설치 불필요)
@@ -150,7 +150,8 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 | F8이 다른 프로그램과 겹침 | 헤더 1줄의 `F8 숨김` 버튼 또는 우하단 미니 바 클릭 사용 |
 | 게임 중인데 "게임 대기 중" | 상세 줄에 원인이 표시됩니다. `HTTP 404 — TFT는 Live Client API 미지원`이면 TFT에서는 2999 게임 데이터를 쓸 수 없는 정상적인 제한입니다(LCU 보조 감지가 `롤 클라이언트 연결됨 · 게임 진행 중(TFT)`로 표시). `lockfile 미발견`이면 롤 클라이언트를 실행 중인지 확인하고, 설치 경로가 다르면 `TFT_COACH_LCU_LOCKFILE`에 lockfile 경로를 지정하세요 |
 | 상점·보드 기물이 자동으로 안 뜸 | 라이엇 정책상 TFT는 로컬 읽기 전용 API로 상점·보드를 제공하지 않습니다. 스미치 계산기에 기물을 직접 눌러 추가하세요 |
-| 새 버전 알림 배너가 안 뜸 | 릴리스 태그(`overlay-v1.0.1` 등)가 `APP_VERSION`(현재 `1.0.0`)보다 높을 때만 표시됩니다. 인터넷·방화벽 차단 시 조용히 생략됩니다 |
+| 새 버전 알림 배너가 안 뜸 | 릴리스 태그(`overlay-v1.0.2` 등)가 `APP_VERSION`(현재 `1.0.2`)보다 높을 때만 표시됩니다. 인터넷·방화벽 차단 시 조용히 생략됩니다 |
+| 자동 업데이트가 실패함 | SHA256 불일치·해시 없음·오프라인·권한 오류 시 임시 파일을 지우고 배너 버튼이 **`⬆ 브라우저로 다운로드`** 로 바뀝니다. EXE를 받아 기존 파일과 직접 바꿔 실행하세요 |
 | 글자가 흐리거나 창이 큼 | 헤더 2줄의 **`소` / `중` / `대`** 프리셋 또는 `Ctrl + 휠`로 조절하세요. Windows 배율(125%/150%)에서도 선명하도록 DPI 인식 + Malgun Gothic을 적용했습니다 |
 
 ---
@@ -169,11 +170,11 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 ## 📦 EXE 배포 (유지보수자용)
 
 - 워크플로: `.github/workflows/build-overlay-exe.yml` (트리거: `overlay/**` 변경 push · 태그 `overlay-v*` push · 수동 실행 `workflow_dispatch`)
-- 릴리스: <https://github.com/syo8844/tft-coach-web/releases/tag/overlay-v1.0.0> (에셋 `TFTCoachOverlay.exe`, `TFTCoachOverlay.exe.sha256`)
+- 릴리스: <https://github.com/syo8844/tft-coach-web/releases/latest> (에셋 `TFTCoachOverlay.exe`, `TFTCoachOverlay.exe.sha256`)
 - 새 버전 배포:
-  1. `overlay/overlay.py`의 **`APP_VERSION = "1.0.0"`** 을 새 버전 숫자로 올립니다(예: `1.0.1`).
+  1. `overlay/overlay.py`의 **`APP_VERSION = "1.0.2"`** 을 새 버전 숫자로 올립니다(예: `1.0.3`).
   2. `overlay/` 수정을 `main`에 push → 자동 재빌드(기본 태그 `overlay-v1.0.0` 갱신).
   3. **새 버전 알림을 띄우려면** 같은 커밋에 새 태그를 push 합니다:
-     `git tag overlay-v1.0.1 && git push origin overlay-v1.0.1` (또는 Actions 탭에서 **Build TFT Coach Overlay EXE**를 수동 실행하며 `tag` 입력에 `overlay-v1.0.1`).
-  4. 실행 중인 앱은 `releases/latest`의 `tag_name`을 `APP_VERSION`과 semver로 비교(`overlay-v` 접두사 제거 후 숫자 튜플 비교)해 더 높을 때만 **`새 버전 overlay-v1.0.1 있음`** 배너와 **`⬆ 업데이트`** 버튼을 띄웁니다. 버튼은 `TFTCoachOverlay.exe` 에셋의 `browser_download_url`(없으면 릴리스 페이지)을 기본 브라우저로 엽니다.
+     `git tag overlay-v1.0.2 && git push origin overlay-v1.0.2` (또는 Actions 탭에서 **Build TFT Coach Overlay EXE**를 수동 실행하며 `tag` 입력에 `overlay-v1.0.2`).
+  4. 실행 중인 앱은 `releases/latest`의 `tag_name`을 `APP_VERSION`과 semver로 비교(`overlay-v` 접두사 제거 후 숫자 튜플 비교)해 더 높을 때만 **`새 버전 overlay-v1.0.2 있음`** 배너와 **`⬆ 자동 업데이트`** 버튼을 띄웁니다. 버튼을 누르면 새 EXE를 현재 EXE 옆 `TFTCoachOverlay.exe.update`로 스트리밍 다운로드(배너에 진행률 %) → 자산 `.sha256` 또는 GitHub API `digest`와 SHA256 비교(불일치 시 즉시 삭제·중단) → `%TEMP%\tft_coach_update_<pid>.bat`이 현재 PID 종료를 기다렸다가 `move /y`로 교체 후 `start`로 재실행합니다. 다운로드 URL은 GitHub 공식 HTTPS 릴리스 호스트(`github.com/syo8844/tft-coach-web/releases/…`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`)만 허용합니다.
 - 빌드 점검: `TFTCoachOverlay.exe --self-test 결과.txt` → 번들된 `tft_data.json`을 실제로 읽어 `OK ... champ_tips=29 ... meta_tiers=28 ... tier_boards=28 tier_levels=112/OK meta_metrics=28/28 meta_default=OK ... slam_items=36` 를 기록하고 종료 코드 0을 반환합니다 (CI에서 자동 실행).

@@ -12,11 +12,15 @@ TFT Coach Overlay (무료 파이썬 투명 오버레이 · 19.2b)
 - F8(전역 단축키, Windows) 또는 'F8 숨김' 버튼으로 표시/숨김
 - 크기 조절: 헤더 2줄의 소/중/대 프리셋 · −/+ · Ctrl+휠 · 테두리/◢ 그립 드래그 · 마지막 크기·위치 기억
 - 듀얼 모니터: 가상 화면 + 모니터별 작업 영역(rcWork) 기준 복원·클램프, 2대 이상이면 헤더에 'M1→2' 모니터 이동 버튼
-- 자동 업데이트 확인: 실행 1.5초 뒤 GitHub 공개 releases/latest 1회 조회(읽기 전용) → 새 버전이면 ⬆ 업데이트 배너
+- 자동 업데이트: 실행 1.5초 뒤 GitHub 공개 releases/latest 1회 조회(읽기 전용) → 새 버전이면 ⬆ 자동 업데이트 배너
+  * 배포 EXE(frozen): 원클릭 인앱 자동 업데이터 — 새 EXE 스트리밍 다운로드(진행률) → SHA256 검증
+    → %TEMP%\tft_coach_update_<pid>.bat 으로 기존 EXE 교체 후 자동 재실행
+  * 소스(python overlay.py): 브라우저에서 다운로드 URL 열기(폴백)
 - 데이터: 같은 폴더의 tft_data.json
 """
 import base64
 import difflib
+import hashlib
 import json
 import ntpath
 import os
@@ -25,9 +29,11 @@ import ssl
 import stat as stat_mod
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import tkinter as tk
@@ -35,13 +41,27 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 APP_NAME = "TFT Coach Overlay"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 PATCH = "19.2b"
 LIVE_URL = "https://127.0.0.1:2999/liveclientdata/allgamedata"
 POLL_INTERVAL = 2.0
 UPDATE_API_URL = "https://api.github.com/repos/syo8844/tft-coach-web/releases/latest"
 UPDATE_TIMEOUT = 5.0
 UPDATE_CHECK_DELAY = 1.5
+
+# 자동 업데이터: GitHub 공식 HTTPS 릴리스 다운로드 호스트만 허용(임의 URL 실행 차단)
+UPDATE_GITHUB_REPO = "syo8844/tft-coach-web"
+UPDATE_ALLOWED_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+UPDATE_GITHUB_PATH_PREFIX = "/syo8844/tft-coach-web/releases/"
+UPDATE_DOWNLOAD_TIMEOUT = 30.0
+UPDATE_CHUNK_SIZE = 64 * 1024
+UPDATE_MAX_BYTES = 256 * 1024 * 1024
+UPDATE_PROGRESS_INTERVAL = 0.1
+UPDATE_BAT_PREFIX = "tft_coach_update_"
+UPDATE_BAT_MAX_WAIT = 15
+UPDATE_BAT_MAX_MOVE_TRIES = 20
+UPDATE_BUTTON_LABEL = "⬆ 자동 업데이트"
+UPDATE_FALLBACK_LABEL = "⬆ 브라우저로 다운로드"
 
 DISCLAIMER = (
     "TFT Coach Overlay isn't endorsed by Riot Games and doesn't reflect the views or opinions of "
@@ -238,6 +258,39 @@ def work_area_of(monitor):
             int(monitor.get("w", 0)), int(monitor.get("h", 0)))
 
 
+def monitors_bounds(monitors):
+    """모니터 전체 영역 합집합 (vx, vy, vw, vh) — 음수 top/left도 그대로 포함."""
+    if not monitors:
+        return 0, 0, 1920, 1080
+    try:
+        x0 = min(int(m["x"]) for m in monitors)
+        y0 = min(int(m["y"]) for m in monitors)
+        x1 = max(int(m["x"]) + int(m["w"]) for m in monitors)
+        y1 = max(int(m["y"]) + int(m["h"]) for m in monitors)
+    except Exception:
+        return 0, 0, 1920, 1080
+    return x0, y0, max(0, x1 - x0), max(0, y1 - y0)
+
+
+def _union_bounds(a, b):
+    """두 (x, y, w, h) 영역의 합집합. 한쪽이 비정상이면 다른 쪽."""
+    def _ok(r):
+        try:
+            return r is not None and len(r) == 4 and int(r[2]) > 0 and int(r[3]) > 0
+        except Exception:
+            return False
+
+    if not _ok(a):
+        return tuple(int(v) for v in b) if _ok(b) else (0, 0, 1920, 1080)
+    if not _ok(b):
+        return tuple(int(v) for v in a)
+    ax, ay, aw, ah = (int(v) for v in a)
+    bx, by, bw, bh = (int(v) for v in b)
+    x0, y0 = min(ax, bx), min(ay, by)
+    x1, y1 = max(ax + aw, bx + bw), max(ay + ah, by + bh)
+    return x0, y0, x1 - x0, y1 - y0
+
+
 def get_virtual_screen_bounds(fallback=None):
     """전체 가상 화면 (x, y, w, h). Windows는 멀티 모니터 합집합, 실패/비Windows는 단일 화면."""
     if os.name == "nt":
@@ -398,8 +451,25 @@ def fit_window_to_monitor(w, h, x, y, monitors, min_w, min_h, scale=1.0, max_rat
 
 
 def format_geometry(w, h, x, y):
-    """음수 좌표를 정확히 포맷: 420x660-420+40 ('+-420'이 되지 않게 %+d 사용)."""
-    return "%dx%d%+d%+d" % (int(w), int(h), int(x), int(y))
+    """Tk Windows 다중 모니터 절대 좌표 geometry 문자열을 만든다.
+
+    Tk의 wm geometry에서 '-420'은 '화면 오른쪽/아래에서 420px'라는 다른 뜻이 된다.
+    음수 절대 좌표(왼쪽 모니터 x<0, 세로형 모니터 y<0)는 '+' rootflag 뒤에 부호 있는
+    값을 붙여 '+-420' 형태로 써야 한다(Tk가 wm geometry로 돌려주는 형식과 동일).
+    - (420, 660, 100, 40)   -> '420x660+100+40'
+    - (420, 660, -420, 40)  -> '420x660+-420+40'
+    - (420, 660, 100, -400) -> '420x660+100+-400'
+    """
+    return "%dx%d%s" % (int(w), int(h), format_position(x, y))
+
+
+def format_position(x, y):
+    """Tk 절대 위치 문자열: '+x+y', 음수는 '+-x' / '+-y' (예: '+-420+-400')."""
+    def _axis(v):
+        v = int(v)
+        return ("+%d" % v) if v >= 0 else ("+-%d" % (-v))
+
+    return _axis(x) + _axis(y)
 
 
 # ----------------------------------------------------------------------------
@@ -712,7 +782,12 @@ def is_newer_version(latest_tag, current=APP_VERSION):
 
 
 def parse_update_info(release, current=APP_VERSION):
-    """GitHub releases/latest JSON -> 새 버전 정보 dict, 최신이면 None."""
+    """GitHub releases/latest JSON -> 새 버전 정보 dict, 최신이면 None.
+
+    - exe_url: TFTCoachOverlay.exe 자산의 browser_download_url
+    - sha256_url: TFTCoachOverlay.exe.sha256 자산의 browser_download_url
+    - sha256: GitHub API 자산 digest("sha256:<hex>")가 있으면 소문자 hex
+    """
     if not isinstance(release, dict):
         return None
     tag = str(release.get("tag_name") or "").strip()
@@ -720,11 +795,506 @@ def parse_update_info(release, current=APP_VERSION):
         return None
     html_url = str(release.get("html_url") or "")
     exe_url = ""
+    sha_url = ""
+    digest = ""
     for a in release.get("assets") or []:
-        if isinstance(a, dict) and str(a.get("name", "")).lower() == "tftcoachoverlay.exe":
-            exe_url = str(a.get("browser_download_url") or "")
-            break
-    return {"tag": tag, "url": exe_url or html_url, "exe_url": exe_url, "html_url": html_url}
+        if not isinstance(a, dict):
+            continue
+        name = str(a.get("name", "")).strip().lower()
+        if name == "tftcoachoverlay.exe" and not exe_url:
+            exe_url = str(a.get("browser_download_url") or "").strip()
+            digest = normalize_sha256_digest(a.get("digest"))
+        elif name == "tftcoachoverlay.exe.sha256" and not sha_url:
+            sha_url = str(a.get("browser_download_url") or "").strip()
+    return {"tag": tag, "url": exe_url or html_url, "exe_url": exe_url, "html_url": html_url,
+            "sha256_url": sha_url, "sha256": digest}
+
+
+# ----------------------------------------------------------------------------
+# In-app auto updater (v1.0.2)
+#   다운로드 → SHA256 검증 → 임시 .bat 으로 기존 EXE 교체 → 자동 재실행
+#   - 모든 네트워크 경로는 GitHub 공식 HTTPS 호스트만 허용
+#   - 실패 시 임시 파일을 즉시 정리하고 브라우저 다운로드로 폴백
+# ----------------------------------------------------------------------------
+class AutoUpdateError(Exception):
+    """자동 업데이트 실패. 메시지를 그대로 배너에 보여 줄 수 있다."""
+
+
+class UpdateUrlNotAllowed(AutoUpdateError):
+    """GitHub 공식 릴리스 호스트가 아닌 URL."""
+
+
+class UpdateHashUnavailable(AutoUpdateError):
+    """SHA256 해시 정보(자산 .sha256 · API digest)가 없어 검증할 수 없음."""
+
+
+class UpdateHashMismatch(AutoUpdateError):
+    """다운로드한 파일의 SHA256이 기대값과 다름."""
+
+
+class UpdateTooLarge(AutoUpdateError):
+    """업데이트 파일이 상한 크기를 넘음."""
+
+
+def _short_error(exc):
+    """배너에 보여 줄 짧은 오류 string."""
+    try:
+        msg = str(exc).strip() or exc.__class__.__name__
+    except Exception:
+        msg = "알 수 없는 오류"
+    return msg if len(msg) <= 80 else msg[:77] + "..."
+
+
+_SHA256_HEX_RE = re.compile(r"(?<![0-9a-fA-F])([0-9a-fA-F]{64})(?![0-9a-fA-F])")
+
+
+def parse_sha256_text(text):
+    """'.sha256' 자산 내용('<hex>  TFTCoachOverlay.exe' 또는 그냥 hex)에서 64자리 해시 추출."""
+    if isinstance(text, (bytes, bytearray)):
+        try:
+            text = bytes(text).decode("utf-8", "replace")
+        except Exception:
+            return ""
+    if not isinstance(text, str):
+        return ""
+    m = _SHA256_HEX_RE.search(text)
+    return m.group(1).lower() if m else ""
+
+
+def normalize_sha256_digest(value):
+    """GitHub API digest('sha256:<hex>') 또는 64자리 hex → 소문자 hex. 아니면 ''."""
+    if not isinstance(value, str):
+        return ""
+    s = value.strip().lower()
+    if s.startswith("sha256:") or s.startswith("sha256="):
+        s = s[7:].strip()
+    return s if re.fullmatch(r"[0-9a-f]{64}", s) else ""
+
+
+def is_allowed_update_url(url):
+    """다운로드 URL 허용 검사: GitHub 공식 HTTPS 릴리스 호스트만 True.
+
+    - https://github.com/syo8844/tft-coach-web/releases/...
+    - https://objects.githubusercontent.com/... · https://release-assets.githubusercontent.com/...
+    - http · 사용자정보(user@host) · 비표준 포트 · 공백/제어문자 포함 URL은 차단
+    """
+    if not isinstance(url, str):
+        return False
+    u = url.strip()
+    if not u or any(ch in u for ch in (" ", "\t", "\r", "\n", "\x00")):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(u)
+    except Exception:
+        return False
+    if parts.scheme.lower() != "https":
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    try:
+        port = parts.port
+    except Exception:
+        return False
+    if port not in (None, 443):
+        return False
+    host = (parts.hostname or "").lower()
+    if host not in UPDATE_ALLOWED_HOSTS:
+        return False
+    path = parts.path or ""
+    if host == "github.com":
+        return path.startswith(UPDATE_GITHUB_PATH_PREFIX)
+    return bool(path and path != "/")
+
+
+class _AllowedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """리다이렉트도 매번 GitHub 공식 호스트인지 검사한다."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_allowed_update_url(newurl):
+            raise UpdateUrlNotAllowed("허용되지 않은 리다이렉트 주소입니다: %s" % str(newurl)[:120])
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def build_https_opener():
+    """인증서 검증을 유지한 채 허용 호스트 리다이렉트 검사기를 붙인 opener."""
+    handler = _AllowedRedirectHandler()
+    https = urllib.request.HTTPSHandler(context=ssl.create_default_context())
+    return urllib.request.build_opener(handler, https)
+
+
+def _open_update_url(url, opener=None, timeout=UPDATE_DOWNLOAD_TIMEOUT):
+    """허용된 GitHub HTTPS 릴리스 URL만 연다."""
+    if not is_allowed_update_url(url):
+        raise UpdateUrlNotAllowed("허용되지 않은 다운로드 주소입니다: %s" % str(url)[:120])
+    if opener is None:
+        opener = build_https_opener()
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/octet-stream",
+        "User-Agent": "TFTCoachOverlay/%s" % APP_VERSION,
+    })
+    return opener.open(req, timeout=timeout)
+
+
+def cleanup_temp_file(path):
+    """임시 파일을 조용히 삭제한다. 없거나 이미 지워졌으면 True."""
+    try:
+        if path and os.path.exists(path):
+            os.remove(path)
+        return True
+    except Exception:
+        return False
+
+
+def fetch_sha256(url, opener=None, timeout=UPDATE_DOWNLOAD_TIMEOUT):
+    """릴리스의 '.sha256' 자산을 읽어 64자리 해시를 돌려준다."""
+    if not is_allowed_update_url(url):
+        raise UpdateUrlNotAllowed("허용되지 않은 해시 주소입니다")
+    with _open_update_url(url, opener=opener, timeout=timeout) as resp:
+        raw = resp.read(4096)
+    digest = parse_sha256_text(raw)
+    if not digest:
+        raise UpdateHashUnavailable("SHA256 파일에서 해시를 찾지 못했습니다")
+    return digest
+
+
+def verify_sha256_file(path, expected_hex):
+    """파일 SHA256이 expected_hex(64자리 hex)와 같은지."""
+    expected = normalize_sha256_digest(expected_hex)
+    if not expected or not path or not os.path.isfile(path):
+        return False
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                h.update(chunk)
+    except Exception:
+        return False
+    return h.hexdigest() == expected
+
+
+def download_update(url, dest_path, progress_cb=None, expected_sha256=None, opener=None,
+                    timeout=UPDATE_DOWNLOAD_TIMEOUT, max_bytes=UPDATE_MAX_BYTES,
+                    chunk_size=UPDATE_CHUNK_SIZE):
+    """새 EXE를 dest_path로 스트리밍 다운로드한다(진행률 콜백 · SHA256 검증).
+
+    - URL은 GitHub 공식 HTTPS 릴리스 호스트만 허용
+    - progress_cb(pct, downloaded, total): pct는 0~100, 전체 크기를 모르면 -1
+    - expected_sha256이 있으면 완료 후 비교하고 불일치 시 dest_path를 즉시 삭제 후 UpdateHashMismatch
+    - 다운로드 실패(오프라인·권한 오류 등) 시 부분 파일을 삭제하고 예외를 그대로 올린다
+    """
+    if not is_allowed_update_url(url):
+        raise UpdateUrlNotAllowed("허용되지 않은 다운로드 주소입니다")
+    expected = ""
+    if expected_sha256:
+        expected = normalize_sha256_digest(expected_sha256)
+        if not expected:
+            raise UpdateHashUnavailable("SHA256 해시 형식이 올바르지 않습니다")
+    cleanup_temp_file(dest_path)
+    hasher = hashlib.sha256()
+    downloaded = 0
+    total = 0
+    shown_pct = None
+    last_emit = 0.0
+    try:
+        with _open_update_url(url, opener=opener, timeout=timeout) as resp:
+            headers = getattr(resp, "headers", None)
+            clen = None
+            try:
+                clen = headers.get("Content-Length") if headers is not None else None
+            except Exception:
+                clen = None
+            try:
+                total = int(clen) if clen is not None else 0
+            except Exception:
+                total = 0
+            if total < 0:
+                total = 0
+            if total > max_bytes:
+                raise UpdateTooLarge("업데이트 파일이 너무 큽니다 (%d bytes)" % total)
+            with open(dest_path, "wb") as fh:
+                while True:
+                    chunk = resp.read(chunk_size)
+                    if not chunk:
+                        break
+                    if isinstance(chunk, str):
+                        chunk = chunk.encode("utf-8")
+                    downloaded += len(chunk)
+                    if downloaded > max_bytes:
+                        raise UpdateTooLarge("업데이트 파일이 너무 큽니다")
+                    fh.write(chunk)
+                    hasher.update(chunk)
+                    if progress_cb is not None:
+                        pct = int(downloaded * 100 / total) if total > 0 else -1
+                        if pct > 100:
+                            pct = 100
+                        now = time.monotonic()
+                        if pct != shown_pct or (now - last_emit) >= UPDATE_PROGRESS_INTERVAL:
+                            shown_pct = pct
+                            last_emit = now
+                            try:
+                                progress_cb(pct, downloaded, total)
+                            except Exception:
+                                pass
+            if progress_cb is not None and total > 0 and shown_pct != 100:
+                try:
+                    progress_cb(100, downloaded, total)
+                except Exception:
+                    pass
+    except Exception:
+        cleanup_temp_file(dest_path)
+        raise
+    if downloaded <= 0:
+        cleanup_temp_file(dest_path)
+        raise AutoUpdateError("다운로드한 업데이트 파일이 비어 있습니다")
+    actual = hasher.hexdigest()
+    if expected and actual != expected:
+        cleanup_temp_file(dest_path)
+        raise UpdateHashMismatch("SHA256 불일치: 예상 %s… · 실제 %s…" % (expected[:12], actual[:12]))
+    return {"path": dest_path, "size": downloaded, "sha256": actual, "verified": bool(expected)}
+
+
+def _bat_escape(value):
+    """배치 큰따옴표 안에 넣을 경로: '%'는 '%%'로, 따옴표·줄바꿈은 거부."""
+    s = str(value)
+    if any(ch in s for ch in ('"', "\r", "\n", "\x00")):
+        raise ValueError("경로에 배치 파일에서 쓸 수 없는 문자가 있습니다")
+    return s.replace("%", "%%")
+
+
+def update_bat_path(pid=None, temp_dir=None):
+    """%TEMP%\tft_coach_update_<pid>.bat 경로."""
+    try:
+        pid_i = int(pid) if pid is not None else os.getpid()
+    except Exception:
+        pid_i = os.getpid()
+    base = temp_dir or tempfile.gettempdir()
+    return os.path.join(base, "%s%d.bat" % (UPDATE_BAT_PREFIX, pid_i))
+
+
+def build_update_bat(current_exe, new_exe, pid=None, max_wait_sec=UPDATE_BAT_MAX_WAIT,
+                     max_move_tries=UPDATE_BAT_MAX_MOVE_TRIES):
+    """실행 중인 EXE를 교체하고 새 버전을 다시 실행하는 Windows 배치 스크립트 내용.
+
+    1) 현재 PID가 끝날 때까지 ping 대기(최대 max_wait_sec초)
+    2) move /y 로 새 EXE를 기존 자리에 덮어쓰기(실패 시 재시도)
+    3) start 로 새 EXE 자동 재실행
+    4) 스크립트 자기 자신 삭제(del "%~f0")
+    """
+    cur = _bat_escape(current_exe)
+    new = _bat_escape(new_exe)
+    try:
+        pid_i = int(pid) if pid is not None else 0
+    except Exception:
+        pid_i = 0
+    if pid_i < 0:
+        pid_i = 0
+    wait_tries = max(1, int(max_wait_sec))
+    move_tries = max(1, int(max_move_tries))
+    lines = [
+        "@echo off",
+        "setlocal EnableExtensions DisableDelayedExpansion",
+        "rem TFT Coach Overlay auto updater",
+        'set "TFT_NEW=%s"' % new,
+        'set "TFT_CUR=%s"' % cur,
+        'set "TFT_PID=%d"' % pid_i,
+        "set /a TFT_WAIT=0",
+        ":wait_pid",
+        'if "%TFT_PID%"=="0" goto do_replace',
+        'tasklist /FI "PID eq %TFT_PID%" /NH 2>nul | findstr /I /C:" %TFT_PID% " >nul',
+        "if errorlevel 1 goto do_replace",
+        "set /a TFT_WAIT+=1",
+        "if %%TFT_WAIT%% GEQ %d goto do_replace" % wait_tries,
+        "ping -n 2 127.0.0.1 >nul",
+        "goto wait_pid",
+        ":do_replace",
+        "set /a TFT_TRY=0",
+        ":replace",
+        'move /y "%TFT_NEW%" "%TFT_CUR%" >nul 2>&1',
+        "if not errorlevel 1 goto launch",
+        "set /a TFT_TRY+=1",
+        "if %%TFT_TRY%% GEQ %d goto cleanup" % move_tries,
+        "ping -n 1 127.0.0.1 >nul",
+        "goto replace",
+        ":launch",
+        'start "" "%TFT_CUR%"',
+        ":cleanup",
+        'if exist "%TFT_NEW%" del /f /q "%TFT_NEW%" >nul 2>&1',
+        'del /f /q "%~f0" >nul 2>&1',
+    ]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def _bat_encoding():
+    """Windows cmd의 OEM 코드페이지(한국어 cp949 등)로 배치 파일을 저장하기 위한 인코딩."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            cp = int(ctypes.windll.kernel32.GetOEMCP())
+            if cp:
+                return "cp%d" % cp
+        except Exception:
+            pass
+        return "mbcs"
+    return "utf-8"
+
+
+def encode_update_bat(script):
+    """배치 내용을 OEM 인코딩으로. 한글 등 인코딩 불가 문자가 있으면 chcp 65001 + UTF-8로 저장."""
+    enc = _bat_encoding()
+    try:
+        return script.encode(enc)
+    except Exception:
+        lines = script.split("\r\n")
+        if lines and lines[0].strip().lower() == "@echo off":
+            lines.insert(1, "chcp 65001 >nul")
+        else:
+            lines[0:0] = ["@echo off", "chcp 65001 >nul"]
+        return "\r\n".join(lines).encode("utf-8")
+
+
+def write_update_script(current_exe, new_exe, pid=None, temp_dir=None):
+    """%TEMP%\tft_coach_update_<pid>.bat 파일을 만들고 경로를 돌려준다."""
+    pid_i = pid if pid is not None else os.getpid()
+    script = build_update_bat(current_exe, new_exe, pid=pid_i)
+    path = update_bat_path(pid=pid_i, temp_dir=temp_dir)
+    data = encode_update_bat(script)
+    try:
+        with open(path, "wb") as fh:
+            fh.write(data)
+    except Exception:
+        cleanup_temp_file(path)
+        raise
+    return path
+
+
+def launch_update_script(bat_path, popen=None):
+    """현재 창 없이 분리 실행: cmd /c <bat>. CREATE_NO_WINDOW | DETACHED_PROCESS."""
+    if not bat_path or not os.path.isfile(bat_path):
+        raise AutoUpdateError("업데이트 스크립트를 찾을 수 없습니다")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+    runner = popen or subprocess.Popen
+    return runner(["cmd", "/c", bat_path], creationflags=flags)
+
+
+def perform_auto_update(info, current_exe, pid=None, temp_dir=None, progress_cb=None,
+                        stage_cb=None, opener=None, popen=None, timeout=UPDATE_DOWNLOAD_TIMEOUT):
+    """자동 업데이트 전 과정: 다운로드 → SHA256 검증 → 교체 .bat 생성 → 분리 실행 준비.
+
+    실패 시 임시 파일(new_exe/.bat)을 정리하고 예외를 올린다.
+    반환: {"new_exe", "bat", "sha256", "size", "tag"}
+    """
+    info = info if isinstance(info, dict) else {}
+    try:
+        current_exe = os.path.abspath(str(current_exe or ""))
+    except Exception:
+        current_exe = ""
+    if not current_exe:
+        raise AutoUpdateError("현재 실행 파일 경로를 알 수 없습니다")
+    exe_url = str(info.get("exe_url") or "").strip()
+    if not exe_url:
+        raise AutoUpdateError("새 버전 EXE 다운로드 주소가 없습니다")
+    if not is_allowed_update_url(exe_url):
+        raise UpdateUrlNotAllowed("허용되지 않은 다운로드 주소입니다")
+    new_exe = current_exe + ".update"
+
+    expected = normalize_sha256_digest(info.get("sha256") or "")
+    sha_url = str(info.get("sha256_url") or "").strip()
+    if sha_url and is_allowed_update_url(sha_url):
+        try:
+            file_hash = fetch_sha256(sha_url, opener=opener, timeout=timeout)
+        except UpdateUrlNotAllowed:
+            file_hash = ""
+        except Exception:
+            file_hash = ""
+        if file_hash and expected and file_hash != expected:
+            raise UpdateHashMismatch("릴리스 해시 정보가 서로 일치하지 않습니다")
+        expected = expected or file_hash
+    if not expected:
+        raise UpdateHashUnavailable("SHA256 해시 정보가 없어 자동 업데이트를 검증할 수 없습니다")
+
+    dl = download_update(exe_url, new_exe, progress_cb=progress_cb, opener=opener, timeout=timeout)
+    if stage_cb is not None:
+        try:
+            stage_cb("verifying")
+        except Exception:
+            pass
+    actual = normalize_sha256_digest(dl.get("sha256") or "")
+    if actual != expected:
+        cleanup_temp_file(new_exe)
+        raise UpdateHashMismatch("SHA256 불일치: 예상 %s… · 실제 %s…" % (expected[:12], actual[:12]))
+
+    bat_path = ""
+    try:
+        bat_path = write_update_script(current_exe, new_exe, pid=pid if pid is not None else os.getpid(),
+                                       temp_dir=temp_dir)
+        launch_update_script(bat_path, popen=popen)
+    except Exception:
+        cleanup_temp_file(new_exe)
+        cleanup_temp_file(bat_path)
+        raise
+    return {"new_exe": new_exe, "bat": bat_path, "sha256": actual, "size": dl.get("size", 0),
+            "tag": str(info.get("tag") or "")}
+
+
+class AutoUpdater(threading.Thread):
+    """새 EXE 다운로드·SHA256 검증·교체 .bat 준비를 백그라운드에서 수행한다.
+
+    Tk 위젯은 직접 건드리지 않고 state()로 읽을 수 있는 상태만 갱신한다.
+    메인 스레드의 OverlayApp._poll_auto_update()가 주기적으로 읽어 배너에 반영한다.
+    """
+
+    def __init__(self, info, current_exe, pid=None, temp_dir=None, opener=None, popen=None,
+                 timeout=UPDATE_DOWNLOAD_TIMEOUT):
+        super().__init__(daemon=True, name="auto-update")
+        self.info = dict(info or {})
+        self.current_exe = current_exe
+        self.pid = pid if pid is not None else os.getpid()
+        self.temp_dir = temp_dir
+        self.opener = opener
+        self.popen = popen
+        self.timeout = timeout
+        self._lock = threading.Lock()
+        self._progress = 0
+        self._downloaded = 0
+        self._total = 0
+        self._stage = "downloading"
+        self._done = False
+        self._result = None
+        self._error = None
+
+    def _on_progress(self, pct, downloaded, total):
+        with self._lock:
+            self._progress = pct
+            self._downloaded = downloaded
+            self._total = total
+
+    def _on_stage(self, stage):
+        with self._lock:
+            self._stage = str(stage or "")
+
+    def run(self):
+        result = None
+        error = None
+        try:
+            result = perform_auto_update(
+                self.info, self.current_exe, pid=self.pid, temp_dir=self.temp_dir,
+                progress_cb=self._on_progress, stage_cb=self._on_stage,
+                opener=self.opener, popen=self.popen, timeout=self.timeout,
+            )
+        except Exception as exc:
+            error = exc
+        with self._lock:
+            self._result = result
+            self._error = error
+            self._done = True
+
+    def state(self):
+        """스레드 안전 스냅샷: done · stage · progress · downloaded · total · result · error."""
+        with self._lock:
+            return {"done": self._done, "stage": self._stage, "progress": self._progress,
+                    "downloaded": self._downloaded, "total": self._total,
+                    "result": self._result, "error": self._error}
 
 
 def parse_live_payload(data):
@@ -2068,12 +2638,18 @@ class OverlayApp:
         self._settle_job = None
         self._save_job = None
 
-        # 업데이트 확인 상태
+        # 업데이트 확인 · 자동 업데이터 상태
         self.update_checker = None
         self.update_info = None
         self.update_bar = None
         self.update_lbl = None
         self.btn_update = None
+        self.update_job = None
+        self.update_stage = "idle"
+        self.update_fallback = False
+        self.update_progress = 0
+        self._update_shown_pct = -1
+        self._update_shown_stage = ""
         self.lcu = None
 
         # 레퍼런스 통합 상태: ★ 즐겨찾기 덱 핀 고정 · 증강체 OCR · 경제 트래커
@@ -2164,7 +2740,10 @@ class OverlayApp:
 
         # 듀얼 모니터: 가상 화면 전체 + 모니터별 작업 영역(rcWork) 확보 (실패 시 단일 모니터 폴백)
         self.monitors = get_monitors((sw, sh))
-        self.virtual_bounds = get_virtual_screen_bounds((sw, sh))
+        # 가상 화면 경계는 모니터 합집합과 SM_X/YVIRTUALSCREEN 중 더 넓은 쪽
+        # (왼쪽 세로형 모니터처럼 상단 y가 음수인 배치도 그대로 포함한다)
+        self.virtual_bounds = _union_bounds(get_virtual_screen_bounds((sw, sh)),
+                                            monitors_bounds(self.monitors))
         prim = _primary_monitor(self.monitors)
         pwx, pwy, pww, pwh = work_area_of(prim)
 
@@ -2297,13 +2876,14 @@ class OverlayApp:
         for w in (header, hrow1, dot, self.title_lbl, hrow2):
             w.bind("<Button-1>", self._drag_start)
             w.bind("<B1-Motion>", self._drag_move)
+            w.bind("<ButtonRelease-1>", self._drag_end)
 
         # ---- update banner (새 버전이 있을 때만 헤더 아래에 표시)
         self.update_bar = tk.Frame(outer, bg="#1e4269")
         self.update_lbl = tk.Label(self.update_bar, text="", bg="#1e4269", fg=CHIP_ON_FG,
                                    font=self.f_small, anchor="w", justify="left")
         self.update_lbl.pack(side="left", padx=(10, 6), pady=5)
-        self.btn_update = FlatButton(self.update_bar, "⬆ 업데이트", self.open_update,
+        self.btn_update = FlatButton(self.update_bar, UPDATE_BUTTON_LABEL, self.open_update,
                                      bg=ACCENT, fg="#08111d", hover="#6ab3ff",
                                      padx=9, pady=2, font=self.f_small)
         self.btn_update.pack(side="right", padx=(4, 8), pady=4)
@@ -2831,6 +3411,11 @@ class OverlayApp:
         return "break"
 
     def _drag_start(self, e):
+        # 모니터 배치가 바뀌었을 수 있으니 드래그 시작 시 경계를 새로 읽는다(Windows만).
+        try:
+            self._refresh_monitors()
+        except Exception:
+            pass
         try:
             x0 = self.root.winfo_x()
             y0 = self.root.winfo_y()
@@ -2844,17 +3429,26 @@ class OverlayApp:
         x = int(e.x_root - self._drag[0])
         y = int(e.y_root - self._drag[1])
         # 가상 화면(모든 모니터 합집합) 전체 안에서 자유롭게 이동 — 최소 가시 영역만 남김
-        vb = getattr(self, "virtual_bounds", None) or (0, 0, self.screen_w, self.screen_h)
-        vx, vy, vw, vh = vb
+        # 포인터/창이 위치한 모니터의 rcWork가 아니라 전체 가상 화면 기준이라
+        # 왼쪽 세로형 모니터의 음수 Y(예: -400)도 그대로 허용한다.
+        vx, vy, vw, vh = self._virtual_bounds()
         x = max(int(vx) - self._w + 80, min(int(vx) + int(vw) - 80, x))
         y = max(int(vy), min(int(vy) + int(vh) - 60, y))
         self._x, self._y = x, y
         try:
-            self.root.geometry("+%d%+d" % (x, y))
+            self.root.geometry(format_position(x, y))
         except Exception:
             pass
         self._sync_monitor_button()
         self._schedule_save()
+
+    def _drag_end(self, _e=None):
+        """드래그 종료: 오프셋 초기화 + 현재 위치 기준 모니터 버튼·저장 갱신."""
+        if not getattr(self, "_drag", None):
+            return
+        self._drag = None
+        self._sync_monitor_button()
+        self._schedule_save(delay=0)
 
     def _resize_start(self, e, mode="se"):
         """mode: e/w/s/n 조합 ('se' 우하단 그립, 'w' 왼쪽, 'e' 오른쪽, 's' 아래, 'sw' 좌하단)."""
@@ -2919,13 +3513,33 @@ class OverlayApp:
         sh = getattr(self, "screen_h", 1080)
         try:
             new_ms = get_monitors((sw, sh))
-            vb = get_virtual_screen_bounds((sw, sh))
         except Exception:
             return self._monitors()
         if new_ms:
             self.monitors = new_ms
-            self.virtual_bounds = vb
+            try:
+                self.virtual_bounds = _union_bounds(get_virtual_screen_bounds((sw, sh)),
+                                                    monitors_bounds(new_ms))
+            except Exception:
+                self.virtual_bounds = monitors_bounds(new_ms)
         return self._monitors()
+
+    def _virtual_bounds(self):
+        """드래그 가능 범위 = 모든 모니터를 감싸는 가상 화면 (음수 top/left 포함).
+
+        캐시된 virtual_bounds가 비정상이거나 모니터 목록과 동떨어져도,
+        실제 모니터 합집합을 우선 계산해 세로형 모니터 위쪽(y<0)이 잘리지 않게 한다.
+        """
+        mb = (0, 0, 0, 0)
+        try:
+            mb = monitors_bounds(self._monitors())
+        except Exception:
+            mb = (0, 0, 0, 0)
+        cached = getattr(self, "virtual_bounds", None)
+        vb = _union_bounds(cached, mb) if mb[2] > 0 and mb[3] > 0 else cached
+        if vb and len(vb) == 4 and int(vb[2]) > 0 and int(vb[3]) > 0:
+            return tuple(int(v) for v in vb)
+        return 0, 0, int(getattr(self, "screen_w", 1920) or 1920), int(getattr(self, "screen_h", 1080) or 1080)
 
     def _current_monitor(self):
         """현재 창 중심이 속한 모니터."""
@@ -3128,17 +3742,175 @@ class OverlayApp:
         if not is_newer_version(tag, APP_VERSION):
             return False
         self.update_info = dict(info)
+        self.update_job = None
+        self.update_stage = "idle"
+        self.update_fallback = False
+        self.update_progress = 0
+        self._update_shown_pct = -1
+        self._update_shown_stage = ""
         try:
             self.update_lbl.configure(text="새 버전 %s 있음" % tag, fg=CHIP_ON_FG)
-            self.btn_update.set_style(bg=ACCENT, fg="#08111d", hover="#6ab3ff", text="⬆ 업데이트")
+            self.btn_update.set_style(bg=ACCENT, fg="#08111d", hover="#6ab3ff", text=UPDATE_BUTTON_LABEL)
             if self.update_bar is not None and not self.update_bar.winfo_ismapped():
                 self.update_bar.pack(fill="x", before=self.tabbar)
         except Exception:
             pass
         return True
 
+    def _set_update_banner(self, text=None, fg=CHIP_ON_FG, button=None, accent=False):
+        """배너 문구·버튼 라벨/색을 한 번에 갱신(실패해도 조용히 무시)."""
+        try:
+            if text is not None and getattr(self, "update_lbl", None) is not None:
+                self.update_lbl.configure(text=text, fg=fg)
+            if getattr(self, "btn_update", None) is not None:
+                kw = {}
+                if button is not None:
+                    kw["text"] = button
+                if accent:
+                    kw.update(bg=ACCENT, fg="#08111d", hover="#6ab3ff")
+                if kw:
+                    self.btn_update.set_style(**kw)
+        except Exception:
+            pass
+
+    def _update_busy(self):
+        """자동 업데이트(다운로드·검증·적용)가 진행 중인지."""
+        job = getattr(self, "update_job", None)
+        try:
+            if job is not None and job.is_alive():
+                return True
+        except Exception:
+            pass
+        return getattr(self, "update_stage", "idle") in ("downloading", "verifying", "applying", "restarting")
+
     def open_update(self):
-        """⬆ 업데이트 클릭: 브라우저에서 새 EXE 다운로드 URL(없으면 릴리스 페이지)을 연다."""
+        """⬆ 자동 업데이트 클릭 라우터.
+
+        - 배포 EXE(PyInstaller, sys.frozen): 인앱 자동 업데이트 시작
+        - 소스(python overlay.py) · 자동 실패·해시 없음 폴백: 브라우저에서 EXE/릴리스 페이지 열기
+        """
+        if self._update_busy():
+            return False
+        if getattr(self, "update_fallback", False):
+            return self.open_update_in_browser("브라우저로 다운로드를 열었어요. 새 EXE를 받아 실행하세요.")
+        if getattr(sys, "frozen", False):
+            return self.start_auto_update()
+        return self.open_update_in_browser("소스 실행 중이라 브라우저로 다운로드를 열었어요. 새 EXE를 받아 실행하세요.")
+
+    def start_auto_update(self):
+        """배포 EXE용 인앱 자동 업데이트 시작: 다운로드 → SHA256 검증 → 교체 .bat → 재실행."""
+        info = getattr(self, "update_info", None)
+        if not isinstance(info, dict) or not info:
+            return False
+        if self._update_busy():
+            return False
+        info = dict(info)
+        exe_url = str(info.get("exe_url") or "")
+        if not exe_url or not is_allowed_update_url(exe_url):
+            self.update_stage = "failed"
+            self.update_fallback = True
+            self._set_update_banner("자동 업데이트 주소를 확인할 수 없어요. 브라우저로 다운로드하세요.",
+                                    fg=BAD, button=UPDATE_FALLBACK_LABEL, accent=True)
+            return False
+        try:
+            current_exe = os.path.abspath(sys.executable or "")
+        except Exception:
+            current_exe = ""
+        if not current_exe or not os.path.isfile(current_exe):
+            self.update_stage = "failed"
+            self.update_fallback = True
+            self._set_update_banner("현재 실행 파일 위치를 찾지 못했어요. 브라우저로 다운로드하세요.",
+                                    fg=BAD, button=UPDATE_FALLBACK_LABEL, accent=True)
+            return False
+        self.update_stage = "downloading"
+        self.update_fallback = False
+        self.update_progress = 0
+        self._update_shown_pct = -1
+        self._update_shown_stage = "downloading"
+        self._set_update_banner("다운로드 준비 중...", fg=CHIP_ON_FG, button="⏳ 준비 중...")
+        try:
+            job = AutoUpdater(info, current_exe, pid=os.getpid())
+            self.update_job = job
+            job.start()
+        except Exception as exc:
+            self.update_job = None
+            self.update_stage = "failed"
+            self.update_fallback = True
+            self._set_update_banner("자동 업데이트를 시작하지 못했어요: %s" % _short_error(exc),
+                                    fg=BAD, button=UPDATE_FALLBACK_LABEL, accent=True)
+            return False
+        return True
+
+    def _poll_auto_update(self):
+        """_tick()에서 주기 호출: AutoUpdater 상태를 배너(진행률·검증·실패)에 반영.
+
+        - 다운로드 중: '다운로드 중 45%...' + 버튼 '⏳ 45%'
+        - 검증 중: 'SHA256 검증 중...'
+        - 성공: '업데이트 적용을 위해 다시 시작합니다...' 표시 후 root.destroy()
+        - 실패(불일치·해시 없음·오프라인·권한): 임시 파일은 이미 정리됨 → 브라우저 폴백 버튼
+        """
+        job = getattr(self, "update_job", None)
+        if job is None:
+            return False
+        try:
+            st = job.state()
+        except Exception:
+            return False
+        if not isinstance(st, dict):
+            return False
+        if not st.get("done"):
+            stage = st.get("stage") or "downloading"
+            if stage == "verifying":
+                if getattr(self, "_update_shown_stage", "") != "verifying":
+                    self._update_shown_stage = "verifying"
+                    self.update_stage = "verifying"
+                    self._set_update_banner("SHA256 검증 중...", fg=CHIP_ON_FG, button="⏳ 검증 중")
+                return False
+            pct = st.get("progress", 0)
+            try:
+                pct = int(pct)
+            except Exception:
+                pct = -1
+            if pct >= 0:
+                if pct != getattr(self, "_update_shown_pct", -1):
+                    self._update_shown_pct = pct
+                    self.update_progress = pct
+                    self._set_update_banner("다운로드 중 %d%%..." % pct, fg=CHIP_ON_FG,
+                                            button="⏳ %d%%" % pct)
+            else:
+                if getattr(self, "_update_shown_pct", -1) != -2:
+                    self._update_shown_pct = -2
+                    kb = max(0, int(st.get("downloaded", 0) or 0) // 1024)
+                    self._set_update_banner("다운로드 중 %d KB..." % kb, fg=CHIP_ON_FG, button="⏳ 받는 중")
+            return False
+        # 작업 완료
+        self.update_job = None
+        err = st.get("error")
+        if err is not None:
+            self.update_stage = "failed"
+            self.update_fallback = True
+            if isinstance(err, UpdateHashMismatch):
+                msg = "SHA256 불일치 — 받은 파일을 삭제하고 업데이트를 중단했어요. 브라우저로 다운로드하세요."
+            elif isinstance(err, UpdateHashUnavailable):
+                msg = "SHA256 해시 정보가 없어 자동 검증할 수 없어요. 브라우저로 다운로드하세요."
+            elif isinstance(err, PermissionError):
+                msg = "권한이 없어 자동 업데이트할 수 없어요. 브라우저로 받아 직접 실행하세요."
+            else:
+                msg = "자동 업데이트 실패: %s — 브라우저로 다운로드하세요." % _short_error(err)
+            self._set_update_banner(msg, fg=BAD, button=UPDATE_FALLBACK_LABEL, accent=True)
+            return True
+        # 성공: 교체 .bat 이 이미 분리 실행됐으니 현재 앱을 정상 종료 → bat 이 교체 후 재실행
+        self.update_stage = "restarting"
+        self._update_shown_stage = "restarting"
+        self._set_update_banner("업데이트 적용을 위해 다시 시작합니다...", fg=GOOD, button="✓ 적용 중")
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+        return True
+
+    def open_update_in_browser(self, notice=None):
+        """브라우저에서 새 EXE 다운로드 URL(없으면 릴리스 페이지)을 연다(소스 실행/폴백)."""
         info = self.update_info or {}
         url = str(info.get("exe_url") or info.get("url") or info.get("html_url") or "")
         if not url:
@@ -3152,7 +3924,8 @@ class OverlayApp:
             opened = False
         try:
             if opened:
-                self.update_lbl.configure(text="다운로드를 열었어요. 창을 닫고 새 EXE를 실행하세요.", fg=CHIP_ON_FG)
+                self.update_lbl.configure(text=notice or "다운로드를 열었어요. 창을 닫고 새 EXE를 실행하세요.",
+                                          fg=CHIP_ON_FG)
             else:
                 self.update_lbl.configure(text="브라우저를 열지 못했어요: %s" % url, fg=BAD)
             self.btn_update.set_style(text="⬆ 다시 열기")
@@ -3161,12 +3934,17 @@ class OverlayApp:
         return opened
 
     def dismiss_update_banner(self):
+        if self._update_busy():
+            return False
         self.update_info = None
+        self.update_stage = "idle"
+        self.update_fallback = False
         try:
             if self.update_bar is not None:
                 self.update_bar.pack_forget()
         except Exception:
             pass
+        return True
 
     def _on_alpha(self, v):
         self.alpha = v
@@ -3299,6 +4077,9 @@ class OverlayApp:
                 self._hotkey_event.clear()
                 self.toggle_hide()
             self._check_update_result()
+            self._poll_auto_update()
+            if getattr(self, "update_stage", "") == "restarting":
+                return  # 자동 업데이트 적용을 위해 창을 닫는 중 — 다음 tick 예약 안 함
             self._update_live(self._snapshot())
         except Exception:
             pass

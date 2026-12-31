@@ -38,6 +38,10 @@ const DATA_SCRIPTS = [
   "/tft-coach/app.js",
 ];
 
+/** 항상 최신 GitHub Release의 Windows 오버레이 EXE로 리다이렉트되는 다운로드 주소 */
+const OVERLAY_DOWNLOAD_URL =
+  "https://github.com/syo8844/tft-coach-web/releases/latest/download/TFTCoachOverlay.exe";
+
 type CoachWindow = Window & {
   __TFT_COACH_LOADING__?: boolean;
   __TFT_COACH_READY__?: boolean;
@@ -118,6 +122,18 @@ export default function TftCoachApp() {
 
   return (
     <div>
+      <div className="overlay-actions">
+        <a
+          className="overlay-download"
+          href={OVERLAY_DOWNLOAD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Windows용 TFT Coach 오버레이 EXE — 항상 최신 버전으로 다운로드 (한 번 받으면 앱 안에서 자동 업데이트)"
+        >
+          <span aria-hidden="true">🪟</span> 오버레이 다운로드
+        </a>
+      </div>
+
       <nav className="tabs" role="tablist" aria-label="TFT 코치 기능 탭">
         {TABS.map((t) => (
           <button

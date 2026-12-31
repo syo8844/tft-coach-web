@@ -258,6 +258,33 @@
   .trend-bar.ptop { background: rgb(96 165 250 / .88); color: #0B1220; }
 
   /* Tabs (6 tabs horizontal scroll on mobile) */
+  .overlay-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin: -4px 0 8px;
+  }
+  .overlay-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform 120ms ease-out, background 120ms ease-out;
+  }
+  .overlay-download:hover { background: var(--fill); }
+  .overlay-download:active { transform: scale(.97); }
+  .overlay-download:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+  }
   .tabs {
     display: flex;
     gap: 6px;
