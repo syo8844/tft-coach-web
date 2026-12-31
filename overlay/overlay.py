@@ -507,6 +507,8 @@ class OverlayApp:
         self.demo_start = 0.0
         self.board = []
         self.meta_filter = "ALL"
+        self.open_tier_key = None
+        self.tier_card_states = []
         self.tip_query = ""
         self.smeech_query = ""
         self.hidden = False
@@ -1238,10 +1240,11 @@ class OverlayApp:
                 b.set_style(bg=CARD, fg=MUTED, hover=CARD2)
 
         self._clear(self.tier_box)
+        self.tier_card_states = []
         rows = [r for r in d.get("META_TIERS", [])
                 if self.meta_filter == "ALL" or r.get("tier") == self.meta_filter]
-        for r in rows:
-            self._tier_card(self.tier_box, r)
+        for i, r in enumerate(rows):
+            self._tier_card(self.tier_box, r, i)
         if not rows:
             tk.Label(self.tier_box, text="해당 티어 항목이 없습니다.", bg=BG, fg=MUTED,
                      font=self.f_small).pack(anchor="w", pady=8)
@@ -1261,7 +1264,7 @@ class OverlayApp:
             self._wrap_pair(head, body, 4)
             self._wrap_pair(desc, body, 4)
 
-    def _tier_card(self, parent, r):
+    def _tier_card(self, parent, r, idx=0):
         tier = str(r.get("tier", ""))
         colors = {
             "OP": ("#3b2f12", GOLD),
@@ -1270,11 +1273,17 @@ class OverlayApp:
             "X": ("#3a1a1a", BAD),
         }
         b_bg, b_fg = colors.get(tier, (CARD2, MUTED))
-        card = tk.Frame(parent, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
-        card.pack(fill="x", pady=3)
-        badge = tk.Label(card, text="함정" if tier == "X" else tier, bg=b_bg, fg=b_fg,
+        wrap = tk.Frame(parent, bg=BG)
+        wrap.pack(fill="x", pady=3)
+        card = tk.Frame(wrap, bg=CARD, highlightthickness=1, highlightbackground=BORDER, cursor="hand2")
+        card.pack(fill="x")
+        right = tk.Frame(card, bg=CARD)
+        right.pack(side="right", anchor="n", padx=(0, 10), pady=8)
+        badge = tk.Label(right, text="함정" if tier == "X" else tier, bg=b_bg, fg=b_fg,
                          font=self.f_bold, padx=9, pady=4)
-        badge.pack(side="right", anchor="n", padx=(0, 10), pady=10)
+        badge.pack(anchor="e")
+        cue = tk.Label(right, text="배치도 ▾", bg=CARD, fg=ACCENT, font=self.f_tiny, cursor="hand2")
+        cue.pack(anchor="e", pady=(4, 0))
         box = tk.Frame(card, bg=CARD)
         box.pack(side="left", fill="x", expand=True, padx=(10, 8), pady=8)
         name = tk.Label(box, text=r.get("name", ""), bg=CARD, fg=TEXT, font=self.f_bold,
@@ -1285,6 +1294,126 @@ class OverlayApp:
         desc.pack(fill="x", pady=(2, 0))
         self._wrap_pair(name, box, 4)
         self._wrap_pair(desc, box, 4)
+
+        panel = tk.Frame(wrap, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+        state = {"wrap": wrap, "panel": panel, "r": r, "cue": cue, "built": False}
+        self.tier_card_states.append(state)
+        for w in (card, box, name, desc, badge, right, cue):
+            w.bind("<Button-1>", lambda _e, s=state: self._toggle_tier(s))
+        if self.open_tier_key is not None and self.open_tier_key == r.get("name"):
+            self._open_tier_state(state)
+
+    def _toggle_tier(self, state):
+        key = state["r"].get("name")
+        if self.open_tier_key == key:
+            self.open_tier_key = None
+            self._close_all_tiers()
+            return
+        self.open_tier_key = key
+        self._close_all_tiers()
+        self._open_tier_state(state)
+
+    def _close_all_tiers(self):
+        for s in self.tier_card_states:
+            try:
+                s["panel"].pack_forget()
+                s["cue"].configure(text="배치도 ▾")
+            except Exception:
+                pass
+
+    def _open_tier_state(self, state):
+        panel = state["panel"]
+        if not state["built"]:
+            self._build_tier_panel(panel, state["r"])
+            state["built"] = True
+        panel.pack(fill="x")
+        state["cue"].configure(text="배치도 ▴")
+
+    def _build_tier_panel(self, panel, r):
+        board = r.get("board") or []
+        body = tk.Frame(panel, bg=CARD)
+        body.pack(fill="x", padx=10, pady=8)
+        head = tk.Frame(body, bg=CARD)
+        head.pack(fill="x", pady=(0, 4))
+        tk.Label(head, text="4×7 배치도", bg=CARD, fg=TEXT, font=self.f_bold).pack(side="left")
+        tk.Label(head, text="위가 1열 · 상대 진영", bg=CARD, fg=DIM, font=self.f_tiny).pack(side="right")
+        if board:
+            canvas = tk.Canvas(body, bg=CARD, height=150, highlightthickness=0, bd=0)
+            canvas.pack(fill="x")
+            self._draw_tier_board(canvas, r)
+            canvas.bind("<Configure>", lambda e, c=canvas, rr=r: self._draw_tier_board(c, rr))
+            lg = tk.Frame(body, bg=CARD)
+            lg.pack(fill="x", pady=(6, 0))
+            for label, col in (("탱커", "#60A5FA"), ("메인캐리", "#F87171"),
+                               ("서브딜", "#C4B5FD"), ("서포터", "#2DD4BF"), ("비움", "#FBBF24")):
+                tk.Label(lg, text="● " + label, bg=CARD, fg=col, font=self.f_tiny).pack(side="left", padx=(0, 7))
+        tip_text = r.get("posTip")
+        if tip_text:
+            tip = tk.Label(body, text="배치 핵심 · " + tip_text, bg=CARD2, fg="#cfd6e2", font=self.f_small,
+                           anchor="w", justify="left", padx=8, pady=6)
+            tip.pack(fill="x", pady=(6, 0))
+            self._wrap_pair(tip, body, 22)
+
+    def _draw_tier_board(self, canvas, r):
+        try:
+            w = canvas.winfo_width()
+        except Exception:
+            w = 0
+        if w <= 1:
+            w = 360
+        cw = (w - 2) / 7.5
+        ch = cw / 1.2
+        gap = 2.0
+        height = 4 * ch + 4
+        try:
+            canvas.configure(height=int(height))
+            canvas.delete("all")
+        except Exception:
+            return
+        fills = {"tank": "#1D4ED8", "carry": "#B91C1C", "sub": "#7C3AED", "sup": "#0F766E"}
+        unit_at = {}
+        for u in (r.get("board") or []):
+            unit_at[(u.get("r"), u.get("c"))] = u
+        empty_at = set()
+        for pair in (r.get("empty") or []):
+            try:
+                empty_at.add((int(pair[0]), int(pair[1])))
+            except Exception:
+                pass
+        for row in range(4):
+            ox = 1.0 + (cw / 2 if row % 2 == 1 else 0.0)
+            for col in range(7):
+                x0 = ox + col * cw + gap / 2
+                y0 = 2.0 + row * ch + gap / 2
+                x1 = x0 + cw - gap
+                y1 = y0 + ch - gap
+                pts = [
+                    x0 + 0.2 * (x1 - x0), y0,
+                    x0 + 0.8 * (x1 - x0), y0,
+                    x1, (y0 + y1) / 2,
+                    x0 + 0.8 * (x1 - x0), y1,
+                    x0 + 0.2 * (x1 - x0), y1,
+                    x0, (y0 + y1) / 2,
+                ]
+                u = unit_at.get((row, col))
+                if u is not None:
+                    fill = fills.get(u.get("role"), CARD2)
+                    text = u.get("name", "")
+                    tcol = "#FFFFFF"
+                elif (row, col) in empty_at:
+                    fill = "#3b2f12"
+                    text = "비움"
+                    tcol = GOLD
+                else:
+                    fill = CARD2
+                    text = ""
+                    tcol = MUTED
+                canvas.create_polygon(pts, fill=fill, outline=CARD, width=1)
+                if text:
+                    n = len(text)
+                    fs = 7 if n >= 4 else (8 if n == 3 else 9)
+                    canvas.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=text, fill=tcol,
+                                       font=(self.family, fs, "bold"))
 
     # ------------------------------------------------------------------ tips tab
     def _on_tip_query(self, *_a):
@@ -1352,14 +1481,20 @@ def self_test(out_path="tft_overlay_selftest.txt"):
     """패키징 점검용(창을 띄우지 않음): 번들된 tft_data.json을 실제로 읽고 결과를 파일에 남긴다."""
     try:
         data = load_data()
-        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d" % (
+        tiers = data.get("META_TIERS", [])
+        boards = sum(1 for t in tiers if isinstance(t.get("board"), list) and t.get("board") and t.get("posTip"))
+        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d" % (
             resource_path("tft_data.json"),
             len(data.get("CHAMP_TIPS", {})),
-            len(data.get("META_TIERS", [])),
+            len(tiers),
             len(data.get("META_TIPS", [])),
             len(data.get("CHAMPIONS", [])),
+            boards,
         )
         code = 0
+        if not tiers or boards != len(tiers):
+            summary = "FAIL tier_boards=%d/%d" % (boards, len(tiers))
+            code = 1
     except Exception as exc:
         summary = "FAIL %r" % (exc,)
         code = 1

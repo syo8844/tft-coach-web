@@ -34,18 +34,192 @@
 
   // 2) 19.2b 메타 티어 & 꿀팁 (12/31 정동글 × 고헬클 × 실력과운)
   const META_TIERS = [
-    { tier: "OP", name: "키아나 리롤 (무법자·K/DA)", desc: "압도적 1위! 간 큰 도박 · AD템 각 보이면 무조건." },
-    { tier: "OP", name: "잭스 리롤 (경호대)", desc: "정손 레넥톤 버그 픽스 수혜. 바이 못 찾으면 말릴 수 있음." },
-    { tier: "OP", name: "카이사 / 드레이븐 리롤", desc: "유물 뜰 때 OP! 히드라 > 도박꾼 > 손도끼 > 리치베인(쇼진+리치). 드븐은 여명+블루+무대." },
-    { tier: "S", name: "베인 · 그레이브즈", desc: "연패 반등 최고! 그브 1열 오른쪽+자크, 자크 아래 2열 비우기." },
-    { tier: "S", name: "아이오닉 징크스", desc: "3-2~3-3 7아이오닉 보상 2회+ 시 S! 공속 소모품은 구인수 없는 그웬에게." },
-    { tier: "S", name: "케일 (신속타격대·AP)", desc: "멜 대신 징크스 기용. AP · 붉은 덩굴정령 · 공허 쪽." },
-    { tier: "S", name: "알리스타 · 오로라", desc: "연패 탈출용 최고(S 끝자리). 잭스·키아나 상대로 1등 파워는 약함." },
-    { tier: "A", name: "세나 / 말자하 3코 리롤", desc: "고통을 열정으로(세나·아무무) / 2-1 말자하+신동 상징(아무무)." },
-    { tier: "A", name: "자야 (고풍)", desc: "3-1 전 S / 3-2 A / 3-5 이후 F. 미래 집중 + 쇼진 각 필수." },
-    { tier: "A", name: "아리 · 유미", desc: "8렙 머무는 편. 라칸 열리면 1등 파워 급상승." },
-    { tier: "X", name: "애쉬 리롤 / 포획당한 악어", desc: "애쉬는 오로라(알리 CC) 밥. 레넥톤 안전 요원 근무 중은 B티어 순방용 OK." },
-    { tier: "X", name: "하이퍼팝 / 엘리스 영증", desc: "하이퍼팝 상징 없으면 D(있으면 압도적 1티어!). 엘리스 영증은 4스테이지 급락." }
+    {
+      tier: "OP", name: "키아나 리롤 (무법자·K/DA)",
+      desc: "압도적 1위! 간 큰 도박 · AD템 각 보이면 무조건.",
+      posTip: "키아나(1열 왼쪽)·이블린(3열 측면)으로 뒷라인 진입, 가운데는 비워 적 앞라인을 갈라놓기. 오로라·그브는 4열.",
+      board: [
+        { r: 0, c: 0, name: "키아나", role: "carry" },
+        { r: 0, c: 1, name: "그라가스", role: "tank" },
+        { r: 0, c: 4, name: "크산테", role: "tank" },
+        { r: 0, c: 5, name: "케넨", role: "tank" },
+        { r: 1, c: 5, name: "에코", role: "tank" },
+        { r: 2, c: 0, name: "이블린", role: "sub" },
+        { r: 3, c: 4, name: "그브", role: "sub" },
+        { r: 3, c: 6, name: "오로라", role: "carry" },
+      ]
+    },
+    {
+      tier: "OP", name: "잭스 리롤 (경호대)",
+      desc: "정손 레넥톤 버그 픽스 수혜. 바이 못 찾으면 말릴 수 있음.",
+      posTip: "잭스는 2열 오른쪽 측면에서 합류, 앞라인 경호대 6명이 어그로를 받는 사이 캐리. 아리·아칼리는 4열에 분산.",
+      board: [
+        { r: 0, c: 1, name: "그라가스", role: "tank" },
+        { r: 0, c: 2, name: "크산테", role: "tank" },
+        { r: 0, c: 3, name: "레오나", role: "tank" },
+        { r: 0, c: 4, name: "티버", role: "tank" },
+        { r: 1, c: 1, name: "케넨", role: "sub" },
+        { r: 1, c: 4, name: "릴리아", role: "tank" },
+        { r: 1, c: 5, name: "잭스", role: "carry" },
+        { r: 3, c: 0, name: "아칼리", role: "sub" },
+        { r: 3, c: 3, name: "아리", role: "carry" },
+      ]
+    },
+    {
+      tier: "OP", name: "카이사 / 드레이븐 리롤",
+      desc: "유물 뜰 때 OP! 히드라 > 도박꾼 > 손도끼 > 리치베인(쇼진+리치). 드븐은 여명+블루+무대.",
+      posTip: "브라움은 1열 중앙 단독, 일라오이·스웨인·그라가스가 2열을 받치고 드레이븐·카이사는 4열에 분산(카이사 구인수).",
+      board: [
+        { r: 0, c: 3, name: "브라움", role: "tank" },
+        { r: 1, c: 2, name: "일라오이", role: "tank" },
+        { r: 1, c: 4, name: "스웨인", role: "tank" },
+        { r: 1, c: 5, name: "그라가스", role: "tank" },
+        { r: 3, c: 1, name: "드레이븐", role: "carry" },
+        { r: 3, c: 3, name: "카이사", role: "carry" },
+        { r: 3, c: 4, name: "베인", role: "sub" },
+        { r: 3, c: 6, name: "미포", role: "sub" },
+      ]
+    },
+    {
+      tier: "S", name: "베인 · 그레이브즈",
+      desc: "연패 반등 최고! 그브 1열 오른쪽+자크, 자크 아래 2열 비우기.",
+      posTip: "그브+자크는 1열 오른쪽에 붙이고 자크 아래 2열은 비워 적 앞라인을 갈라놓기. 베인은 4열 왼쪽 구석, 파이크는 측면.",
+      empty: [[1, 5]],
+      board: [
+        { r: 0, c: 1, name: "올라프", role: "tank" },
+        { r: 0, c: 2, name: "타릭", role: "tank" },
+        { r: 0, c: 3, name: "요릭", role: "tank" },
+        { r: 0, c: 5, name: "자크", role: "tank" },
+        { r: 0, c: 6, name: "그브", role: "carry" },
+        { r: 1, c: 0, name: "파이크", role: "sub" },
+        { r: 1, c: 1, name: "나르", role: "sub" },
+        { r: 3, c: 0, name: "베인", role: "carry" },
+        { r: 3, c: 3, name: "트페", role: "sub" },
+      ]
+    },
+    {
+      tier: "S", name: "아이오닉 징크스",
+      desc: "3-2~3-3 7아이오닉 보상 2회+ 시 S! 공속 소모품은 구인수 없는 그웬에게.",
+      posTip: "그웬은 1열 오른쪽 끝(옆에 탱커 세우지 않기), 징크스·오로라는 4열, 엘리스는 3열에서 상대 딜러 CC.",
+      empty: [[0, 5]],
+      board: [
+        { r: 0, c: 1, name: "레오나", role: "tank" },
+        { r: 0, c: 2, name: "크산테", role: "tank" },
+        { r: 0, c: 3, name: "쉬바나", role: "tank" },
+        { r: 0, c: 4, name: "티버", role: "tank" },
+        { r: 0, c: 6, name: "그웬", role: "sub" },
+        { r: 1, c: 1, name: "애니", role: "tank" },
+        { r: 2, c: 0, name: "엘리스", role: "sub" },
+        { r: 3, c: 3, name: "오로라", role: "carry" },
+        { r: 3, c: 5, name: "징크스", role: "carry" },
+      ]
+    },
+    {
+      tier: "S", name: "케일 (신속타격대·AP)",
+      desc: "멜 대신 징크스 기용. AP · 붉은 덩굴정령 · 공허 쪽.",
+      posTip: "케일은 4열 오른쪽 구석에서 AP 딜, 바드는 대각선 관통 자리, 스미치는 2열 측면에서 합류.",
+      board: [
+        { r: 0, c: 1, name: "올라프", role: "tank" },
+        { r: 0, c: 2, name: "요릭", role: "tank" },
+        { r: 0, c: 3, name: "갈리오", role: "tank" },
+        { r: 0, c: 4, name: "스웨인", role: "tank" },
+        { r: 1, c: 0, name: "로크", role: "sub" },
+        { r: 1, c: 5, name: "스미치", role: "carry" },
+        { r: 3, c: 0, name: "징크스", role: "sub" },
+        { r: 3, c: 3, name: "바드", role: "sub" },
+        { r: 3, c: 6, name: "케일", role: "carry" },
+      ]
+    },
+    {
+      tier: "S", name: "알리스타 · 오로라",
+      desc: "연패 탈출용 최고(S 끝자리). 잭스·키아나 상대로 1등 파워는 약함.",
+      posTip: "알리스타 1열 중앙에서 광역 띄우기, 로크·파이크는 측면, 오로라는 4열 정중앙·멜은 반대 코너.",
+      board: [
+        { r: 0, c: 2, name: "스웨인", role: "tank" },
+        { r: 0, c: 3, name: "알리스타", role: "tank" },
+        { r: 0, c: 4, name: "갈리오", role: "tank" },
+        { r: 1, c: 1, name: "로크", role: "sub" },
+        { r: 1, c: 6, name: "파이크", role: "sub" },
+        { r: 3, c: 1, name: "바드", role: "sub" },
+        { r: 3, c: 3, name: "오로라", role: "carry" },
+        { r: 3, c: 5, name: "멜", role: "sub" },
+      ]
+    },
+    {
+      tier: "A", name: "세나 / 말자하 3코 리롤",
+      desc: "고통을 열정으로(세나·아무무) / 2-1 말자하+신동 상징(아무무).",
+      posTip: "아무무는 1열 중앙 단독(고유 패시브), 세나는 4열 왼쪽 코너, 키아나·야스오는 측면 진입.",
+      board: [
+        { r: 0, c: 0, name: "키아나", role: "sub" },
+        { r: 0, c: 3, name: "아무무", role: "tank" },
+        { r: 0, c: 5, name: "케넨", role: "tank" },
+        { r: 1, c: 1, name: "스웨인", role: "tank" },
+        { r: 1, c: 5, name: "갈리오", role: "tank" },
+        { r: 1, c: 6, name: "에코", role: "tank" },
+        { r: 3, c: 0, name: "세나", role: "carry" },
+        { r: 3, c: 6, name: "야스오", role: "sub" },
+      ]
+    },
+    {
+      tier: "A", name: "자야 (고풍)",
+      desc: "3-1 전 S / 3-2 A / 3-5 이후 F. 미래 집중 + 쇼진 각 필수.",
+      posTip: "자야는 4열 오른쪽 구석 프리딜, 잔나·알룬을 옆에 붙여 보호하고 리 신은 2열 측면에서 합류.",
+      board: [
+        { r: 0, c: 1, name: "크산테", role: "tank" },
+        { r: 0, c: 2, name: "레오나", role: "tank" },
+        { r: 0, c: 3, name: "문도", role: "tank" },
+        { r: 0, c: 4, name: "오공", role: "tank" },
+        { r: 1, c: 5, name: "리 신", role: "carry" },
+        { r: 3, c: 1, name: "미포", role: "sub" },
+        { r: 3, c: 3, name: "알룬", role: "sup" },
+        { r: 3, c: 4, name: "잔나", role: "sup" },
+        { r: 3, c: 6, name: "자야", role: "carry" },
+      ]
+    },
+    {
+      tier: "A", name: "아리 · 유미",
+      desc: "8렙 머무는 편. 라칸 열리면 1등 파워 급상승.",
+      posTip: "가렌·레오나·일라오이 1열, 아리·유미는 4열 왼쪽에서 붙어 캐리, 루시안은 반대편에서 광역 딜.",
+      board: [
+        { r: 0, c: 1, name: "일라오이", role: "tank" },
+        { r: 0, c: 2, name: "가렌", role: "tank" },
+        { r: 0, c: 4, name: "레오나", role: "tank" },
+        { r: 0, c: 5, name: "크산테", role: "tank" },
+        { r: 1, c: 3, name: "갈리오", role: "tank" },
+        { r: 3, c: 0, name: "아리", role: "carry" },
+        { r: 3, c: 1, name: "유미", role: "sup" },
+        { r: 3, c: 5, name: "루시안", role: "sub" },
+      ]
+    },
+    {
+      tier: "X", name: "애쉬 리롤 / 포획당한 악어",
+      desc: "애쉬는 오로라(알리 CC) 밥. 레넥톤 안전 요원 근무 중은 B티어 순방용 OK.",
+      posTip: "크산테를 1열 중앙에 단독 배치해 어그로를 받고 레넥톤은 2열에서 합류, 애쉬·바드는 양쪽 4열 코너.",
+      board: [
+        { r: 0, c: 3, name: "크산테", role: "tank" },
+        { r: 1, c: 1, name: "갈리오", role: "tank" },
+        { r: 1, c: 2, name: "레넥톤", role: "carry" },
+        { r: 1, c: 4, name: "잭스", role: "tank" },
+        { r: 1, c: 5, name: "타릭", role: "tank" },
+        { r: 3, c: 0, name: "애쉬", role: "carry" },
+        { r: 3, c: 6, name: "바드", role: "sub" },
+      ]
+    },
+    {
+      tier: "X", name: "하이퍼팝 / 엘리스 영증",
+      desc: "하이퍼팝 상징 없으면 D(있으면 압도적 1티어!). 엘리스 영증은 4스테이지 급락.",
+      posTip: "코부코·가렌·스웨인 1열, 직스·세라핀·티모 3AP 캐리를 4열에 나란히, 룰루·트리 옆 보조.",
+      board: [
+        { r: 0, c: 2, name: "코부코", role: "tank" },
+        { r: 0, c: 3, name: "가렌", role: "tank" },
+        { r: 0, c: 4, name: "스웨인", role: "tank" },
+        { r: 3, c: 0, name: "직스", role: "carry" },
+        { r: 3, c: 2, name: "룰루", role: "sub" },
+        { r: 3, c: 3, name: "세라핀", role: "carry" },
+        { r: 3, c: 5, name: "트리", role: "sub" },
+        { r: 3, c: 6, name: "티모", role: "carry" },
+      ]
+    },
   ];
 
   const META_TIPS = [
@@ -77,6 +251,8 @@
   let smeechBoard = [];
   let smeechSearch = "";
   let metaFilter = "ALL";
+  let openTierIdx = null;
+  const ROLE_LABEL = { tank: "탱커", carry: "메인캐리", sub: "서브딜", sup: "서포터" };
 
   try {
     const saved = JSON.parse(localStorage.getItem("tft_smeech_board") || "null");
@@ -117,6 +293,46 @@
     return { active, almost, map };
   }
 
+  function tierBoardHtml(r, idx) {
+    const board = Array.isArray(r.board) ? r.board : [];
+    if (!board.length) return "";
+    const unitAt = {};
+    board.forEach((u) => { unitAt[u.r + "," + u.c] = u; });
+    const emptyAt = {};
+    (r.empty || []).forEach(([er, ec]) => { emptyAt[er + "," + ec] = true; });
+    let rowsHtml = "";
+    for (let row = 0; row < 4; row++) {
+      let cells = "";
+      for (let col = 0; col < 7; col++) {
+        const key = row + "," + col;
+        const u = unitAt[key];
+        if (u) {
+          cells += `<div class="tb-cell tb-${u.role}" title="${u.name} · ${ROLE_LABEL[u.role] || ""}"><span>${u.name}</span></div>`;
+        } else if (emptyAt[key]) {
+          cells += `<div class="tb-cell tb-empty" title="비움"><span>비움</span></div>`;
+        } else {
+          cells += `<div class="tb-cell tb-none" aria-hidden="true"></div>`;
+        }
+      }
+      rowsHtml += `<div class="tb-row${row % 2 === 1 ? " tb-row-odd" : ""}">${cells}</div>`;
+    }
+    return `<div class="tier-board-wrap" id="tierBoard-${idx}">
+      <div class="tier-board-inner">
+        <div class="tier-board-body">
+          <div class="tier-board-head"><span>4×7 배치도</span><span class="tier-board-sub">위가 1열 · 상대 진영</span></div>
+          <div class="tier-board" role="img" aria-label="${r.name} 배치도">${rowsHtml}</div>
+          <div class="tier-legend">
+            <span><i class="tb-dot tb-tank"></i>탱커</span>
+            <span><i class="tb-dot tb-carry"></i>메인캐리</span>
+            <span><i class="tb-dot tb-sub"></i>서브딜</span>
+            <span><i class="tb-dot tb-sup"></i>서포터</span>
+          </div>
+          ${r.posTip ? `<div class="tier-postip"><b>배치 핵심</b> · ${r.posTip}</div>` : ""}
+        </div>
+      </div>
+    </div>`;
+  }
+
   function renderMeta() {
     const listEl = document.getElementById("metaTierCards");
     const tipEl = document.getElementById("metaTipsList");
@@ -124,15 +340,38 @@
 
     const rows = META_TIERS.filter((r) => metaFilter === "ALL" || r.tier === metaFilter);
     listEl.innerHTML = rows.map((r) => {
+      const idx = META_TIERS.indexOf(r);
       const cls = r.tier === "OP" ? "S" : (r.tier === "S" ? "A" : (r.tier === "A" ? "B" : "C"));
-      return `<div class="slam-trow">
-        <div style="min-width:0">
-          <div class="slam-tname">${r.name}</div>
-          <div class="slam-tdesc">${r.desc}</div>
-        </div>
-        <span class="slam-badge ${cls}">${r.tier === "X" ? "주의" : r.tier}</span>
+      const open = openTierIdx === idx;
+      return `<div class="tier-card${open ? " open" : ""}" data-tier-idx="${idx}">
+        <button class="slam-trow tier-toggle" type="button" aria-expanded="${open ? "true" : "false"}" aria-controls="tierBoard-${idx}">
+          <div style="min-width:0">
+            <div class="slam-tname">${r.name}<span class="tier-cue">배치도 ${open ? "▲" : "▼"}</span></div>
+            <div class="slam-tdesc">${r.desc}</div>
+          </div>
+          <span class="slam-badge ${cls}">${r.tier === "X" ? "주의" : r.tier}</span>
+        </button>
+        ${tierBoardHtml(r, idx)}
       </div>`;
     }).join("");
+
+    listEl.querySelectorAll(".tier-toggle").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".tier-card");
+        if (!card) return;
+        const idx = Number(card.dataset.tierIdx);
+        const willOpen = openTierIdx !== idx;
+        listEl.querySelectorAll(".tier-card").forEach((c) => {
+          const on = willOpen && Number(c.dataset.tierIdx) === idx;
+          c.classList.toggle("open", on);
+          const t = c.querySelector(".tier-toggle");
+          if (t) t.setAttribute("aria-expanded", on ? "true" : "false");
+          const cue = c.querySelector(".tier-cue");
+          if (cue) cue.textContent = on ? "배치도 ▲" : "배치도 ▼";
+        });
+        openTierIdx = willOpen ? idx : null;
+      });
+    });
 
     tipEl.innerHTML = META_TIPS.map((x) => `
       <div class="slam-seq"><b>${x.t}</b> · ${x.d}</div>

@@ -1032,3 +1032,37 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── 19.2b 티어 카드 → 4×7 배치도 아코디언 ── */
+
+  /* ── 19.2b 티어 카드 → 4×7 배치도 아코디언 ── */
+  .tier-card { margin-bottom: 6px; border-radius: 12px; }
+  .tier-card .tier-toggle { width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; margin-bottom: 0; min-height: 48px; transition: box-shadow 160ms ease, border-radius 160ms ease, background 140ms ease; }
+  .tier-card .tier-toggle:active { background: var(--fill); }
+  .tier-card.open .tier-toggle { border-radius: 12px 12px 0 0; box-shadow: inset 0 0 0 1.5px rgb(37 99 235 / .38); }
+  .tier-cue { font-size: 11px; font-weight: 600; color: var(--quiet); margin-left: 6px; white-space: nowrap; }
+  .tier-board-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 260ms ease; background: var(--fill); border-radius: 0 0 12px 12px; }
+  .tier-card.open .tier-board-wrap { grid-template-rows: 1fr; }
+  .tier-board-inner { overflow: hidden; min-height: 0; }
+  .tier-board-body { padding: 2px 8px 10px; opacity: 0; transition: opacity 220ms ease; }
+  .tier-card.open .tier-board-body { opacity: 1; }
+  .tier-board-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 6px; font-size: 11.5px; font-weight: 800; color: var(--text); }
+  .tier-board-sub { font-size: 11px; font-weight: 500; color: var(--quiet); }
+  .tier-board { display: flex; flex-direction: column; gap: 3px; width: 100%; max-width: 480px; min-width: 0; }
+  .tb-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; width: 100%; min-width: 0; }
+  .tb-row-odd { margin-left: 7.14%; width: 92.86%; }
+  .tb-cell { aspect-ratio: 1.2 / 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 0 2px; overflow: hidden; white-space: nowrap; text-align: center; line-height: 1.05; font-size: clamp(8px, 2.55vw, 12px); font-weight: 800; letter-spacing: -0.05em; color: #fff; clip-path: polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); }
+  .tb-cell span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tb-tank { background: #1D4ED8; }
+  .tb-carry { background: #B91C1C; }
+  .tb-sub { background: #7C3AED; }
+  .tb-sup { background: #0F766E; }
+  .tb-empty { background: rgb(217 119 6 / .2); color: #B45309; font-size: clamp(8px, 2.2vw, 11px); font-weight: 700; }
+  .tb-none { background: var(--card); opacity: .7; }
+  @media (prefers-color-scheme: dark) { .tb-empty { background: rgb(251 191 36 / .16); color: #FBBF24; } .tb-none { background: rgb(255 255 255 / .05); opacity: 1; } }
+  .tier-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 7px; padding: 0 2px; font-size: 11px; font-weight: 600; color: var(--quiet); }
+  .tier-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .tb-dot { width: 9px; height: 9px; display: inline-block; clip-path: polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); }
+  .tier-postip { margin-top: 7px; padding: 8px 10px; border-radius: 10px; background: var(--card); font-size: 12.5px; line-height: 1.42; color: var(--text); }
+  .tier-postip b { font-weight: 800; }
+
