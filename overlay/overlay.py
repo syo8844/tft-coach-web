@@ -8,9 +8,10 @@ TFT Coach Overlay (무료 파이썬 투명 오버레이 · 19.2b)
   2초마다 읽어 게임 상태를 표시 (self-signed 인증서 무시, 읽기 전용, 외부 전송 없음)
   * TFT에서는 2999 API가 404/미지원인 경우가 많아, 실패 원인을 한 줄로 표시하고
     LeagueClientUx lockfile 기반 LCU(gameflow-phase/session) 보조 감지로 게임 진행 여부를 확인
-- 3개 탭: 실시간/스미치 계산기 · 메타 19.2b · 삼신기/경고
+- 4개 탭: 실시간/스미치 계산기 · 메타 19.2b(레벨별 6/7/8/9렙 배치도) · 슬램 계산기 · 삼신기/경고
 - F8(전역 단축키, Windows) 또는 'F8 숨김' 버튼으로 표시/숨김
 - 크기 조절: 헤더 2줄의 소/중/대 프리셋 · −/+ · Ctrl+휠 · 테두리/◢ 그립 드래그 · 마지막 크기·위치 기억
+- 듀얼 모니터: 가상 화면 + 모니터별 작업 영역(rcWork) 기준 복원·클램프, 2대 이상이면 헤더에 'M1→2' 모니터 이동 버튼
 - 자동 업데이트 확인: 실행 1.5초 뒤 GitHub 공개 releases/latest 1회 조회(읽기 전용) → 새 버전이면 ⬆ 업데이트 배너
 - 데이터: 같은 폴더의 tft_data.json
 """
@@ -201,6 +202,296 @@ def sanitize_position(x, y, w, h, screen_w, screen_h):
     return x, y
 
 
+# ----------------------------------------------------------------------------
+# Dual monitor helpers (virtual screen + per-monitor work areas)
+# ----------------------------------------------------------------------------
+def _rect_intersection(ax, ay, aw, ah, bx, by, bw, bh):
+    x0 = max(ax, bx)
+    y0 = max(ay, by)
+    x1 = min(ax + aw, bx + bw)
+    y1 = min(ay + ah, by + bh)
+    if x1 <= x0 or y1 <= y0:
+        return 0
+    return (x1 - x0) * (y1 - y0)
+
+
+def _fallback_monitor(screen_w=1920, screen_h=1080):
+    return {"x": 0, "y": 0, "w": int(screen_w), "h": int(screen_h),
+            "work": (0, 0, int(screen_w), int(screen_h)), "primary": True, "name": "DISPLAY"}
+
+
+def work_area_of(monitor):
+    """모니터 dict -> 작업 영역 (wx, wy, ww, wh). rcWork(작업 표시줄 제외) 우선."""
+    w = monitor.get("work")
+    if isinstance(w, (list, tuple)) and len(w) == 4:
+        return int(w[0]), int(w[1]), int(w[2]), int(w[3])
+    return (int(monitor.get("x", 0)), int(monitor.get("y", 0)),
+            int(monitor.get("w", 0)), int(monitor.get("h", 0)))
+
+
+def get_virtual_screen_bounds(fallback=None):
+    """전체 가상 화면 (x, y, w, h). Windows는 멀티 모니터 합집합, 실패/비Windows는 단일 화면."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            vx = int(user32.GetSystemMetrics(76))  # SM_XVIRTUALSCREEN
+            vy = int(user32.GetSystemMetrics(77))  # SM_YVIRTUALSCREEN
+            vw = int(user32.GetSystemMetrics(78))  # SM_CXVIRTUALSCREEN
+            vh = int(user32.GetSystemMetrics(79))  # SM_CYVIRTUALSCREEN
+            if vw > 0 and vh > 0:
+                return vx, vy, vw, vh
+        except Exception:
+            pass
+    if fallback:
+        return 0, 0, int(fallback[0]), int(fallback[1])
+    return 0, 0, 1920, 1080
+
+
+def get_monitors(fallback=None):
+    """연결된 모니터 목록(각 모니터의 rcWork 포함). 실패/비Windows는 단일 모니터 폴백."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class MONITORINFOEXW(ctypes.Structure):
+                _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                            ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
+                            ("szDevice", wintypes.WCHAR * 32)]
+
+            user32 = ctypes.windll.user32
+            found = []
+            proc_type = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+                                           ctypes.c_void_p, ctypes.c_void_p)
+
+            def _cb(hmon, hdc, lprect, lparam):
+                try:
+                    info = MONITORINFOEXW()
+                    info.cbSize = ctypes.sizeof(MONITORINFOEXW)
+                    if user32.GetMonitorInfoW(ctypes.c_void_p(hmon), ctypes.byref(info)):
+                        found.append({
+                            "x": int(info.rcMonitor.left), "y": int(info.rcMonitor.top),
+                            "w": int(info.rcMonitor.right - info.rcMonitor.left),
+                            "h": int(info.rcMonitor.bottom - info.rcMonitor.top),
+                            "work": (int(info.rcWork.left), int(info.rcWork.top),
+                                     int(info.rcWork.right - info.rcWork.left),
+                                     int(info.rcWork.bottom - info.rcWork.top)),
+                            "primary": bool(int(info.dwFlags) & 1),
+                            "name": str(info.szDevice),
+                        })
+                except Exception:
+                    pass
+                return 1
+
+            cb = proc_type(_cb)
+            user32.EnumDisplayMonitors(None, None, cb, 0)
+            if found:
+                found.sort(key=lambda m: (m["x"], m["y"]))
+                return found
+        except Exception:
+            pass
+    if fallback:
+        return [_fallback_monitor(fallback[0], fallback[1])]
+    return [_fallback_monitor()]
+
+
+def _primary_monitor(monitors):
+    for m in monitors:
+        if m.get("primary"):
+            return m
+    return monitors[0]
+
+
+def pick_monitor(x, y, w, h, monitors):
+    """사각형(창)과 가장 많이 겹치는 모니터. 겹침이 없으면 중심에서 가장 가까운 모니터."""
+    if not monitors:
+        return _fallback_monitor()
+    best, best_area = None, 0
+    for m in monitors:
+        area = _rect_intersection(int(x), int(y), int(w), int(h), m["x"], m["y"], m["w"], m["h"])
+        if area > best_area:
+            best, best_area = m, area
+    if best is not None:
+        return best
+    cx, cy = x + w / 2.0, y + h / 2.0
+
+    def _dist(m):
+        dx = max(m["x"] - cx, 0, cx - (m["x"] + m["w"]))
+        dy = max(m["y"] - cy, 0, cy - (m["y"] + m["h"]))
+        return (dx * dx + dy * dy, 0 if m.get("primary") else 1)
+
+    return min(monitors, key=_dist)
+
+
+def monitor_for_point(px, py, monitors):
+    """점이 속한 모니터(작업 영역 → 전체 영역 순). 없으면 가장 가까운 모니터."""
+    if not monitors:
+        return _fallback_monitor()
+    for m in monitors:
+        wx, wy, ww, wh = work_area_of(m)
+        if wx <= px < wx + ww and wy <= py < wy + wh:
+            return m
+    for m in monitors:
+        if m["x"] <= px < m["x"] + m["w"] and m["y"] <= py < m["y"] + m["h"]:
+            return m
+    return pick_monitor(px, py, 1, 1, monitors)
+
+
+def get_monitor_work_area(x, y, w, h, monitors=None):
+    """(x, y, w, h) 창이 속한 모니터의 작업 영역 (wx, wy, ww, wh)."""
+    ms = monitors if monitors is not None else get_monitors()
+    m = pick_monitor(x, y, w, h, ms)
+    return work_area_of(m)
+
+
+def clamp_into_work(x, y, w, h, work):
+    """창을 작업 영역 안으로 (창이 작업 영역보다 크면 시작점을 작업 영역 시작점에 맞춤)."""
+    wx, wy, ww, wh = work
+    if w >= ww:
+        nx = wx
+    else:
+        nx = min(max(int(x), wx), wx + ww - int(w))
+    if h >= wh:
+        ny = wy
+    else:
+        ny = min(max(int(y), wy), wy + wh - int(h))
+    return int(nx), int(ny)
+
+
+def restore_window_position(x, y, w, h, monitors, scale=1.0, margin=24, top=60):
+    """저장된 위치 복원: 모니터와 겹치면 그 모니터 rcWork 안에서 그대로(음수 좌표 보존),
+    겹치는 모니터가 없으면(연결 해제된 모니터) 주 모니터 우상단으로 안전 복귀."""
+    hit, best_area = None, 0
+    for m in monitors:
+        area = _rect_intersection(int(x), int(y), int(w), int(h), m["x"], m["y"], m["w"], m["h"])
+        if area > best_area:
+            hit, best_area = m, area
+    if hit is None:
+        hit = _primary_monitor(monitors)
+        wx, wy, ww, wh = work_area_of(hit)
+        nx = wx + ww - int(w) - int(round(margin * scale))
+        ny = wy + int(round(top * scale))
+        return clamp_into_work(nx, ny, w, h, (wx, wy, ww, wh))
+    return clamp_into_work(x, y, w, h, work_area_of(hit))
+
+
+def fit_window_to_monitor(w, h, x, y, monitors, min_w, min_h, scale=1.0, max_ratio=MAX_SCREEN_RATIO):
+    """창 중심이 속한 모니터의 rcWork 95% 기준으로 크기 제한 + 그 작업 영역 안으로 위치 보정."""
+    cx, cy = x + w / 2.0, y + h / 2.0
+    m = monitor_for_point(cx, cy, monitors) if monitors else _fallback_monitor()
+    wx, wy, ww, wh = work_area_of(m)
+    max_w = max(int(min_w), int(ww * max_ratio))
+    max_h = max(int(min_h), int(wh * max_ratio))
+    nw, nh = clamp_window_size(w, h, min_w, min_h, max_w, max_h)
+    nx, ny = clamp_into_work(x, y, nw, nh, (wx, wy, ww, wh))
+    return nw, nh, nx, ny
+
+
+def format_geometry(w, h, x, y):
+    """음수 좌표를 정확히 포맷: 420x660-420+40 ('+-420'이 되지 않게 %+d 사용)."""
+    return "%dx%d%+d%+d" % (int(w), int(h), int(x), int(y))
+
+
+# ----------------------------------------------------------------------------
+# Tier level helpers (6 / 7 / 8 / 9렙 배치도)
+# ----------------------------------------------------------------------------
+def tier_level_keys(r):
+    lv = r.get("levels") if isinstance(r, dict) else None
+    if not isinstance(lv, dict):
+        return []
+    keys = [k for k, v in lv.items()
+            if isinstance(v, dict) and isinstance(v.get("board"), list) and v.get("board")]
+    return sorted(keys, key=lambda k: int(k) if str(k).isdigit() else 999)
+
+
+def tier_default_level(r):
+    """기본 선택 레벨 = 기존 최종 보드의 기물 수와 같은 레벨(리롤 덱 7/8, 밸류 덱 8/9)."""
+    keys = tier_level_keys(r)
+    if not keys:
+        return None
+    n = len(r.get("board") or [])
+    if str(n) in keys:
+        return str(n)
+    return keys[-1]
+
+
+def tier_level_data(r, level=None):
+    """(board, empty, tip, level_key) — 레벨 데이터가 있으면 그 레벨, 없으면 기존 최종 보드."""
+    keys = tier_level_keys(r)
+    lv_key = str(level) if level is not None and str(level) in keys else tier_default_level(r)
+    entry = (r.get("levels") or {}).get(lv_key) if lv_key else None
+    if isinstance(entry, dict):
+        return (entry.get("board") or [], entry.get("empty") or r.get("empty") or [],
+                entry.get("tip") or r.get("posTip") or "", lv_key)
+    return r.get("board") or [], r.get("empty") or [], r.get("posTip") or "", lv_key
+
+
+# ----------------------------------------------------------------------------
+# Slam calculator helpers (2~6 재료 조합 ₙC₂ · 순열 ₙP₂)
+# ----------------------------------------------------------------------------
+SLAM_TIER_ORDER = {"S": 0, "A": 1, "B": 2, "C": 3}
+SUB_DIGITS = {"0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
+              "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉"}
+
+
+def slam_to_sub(n):
+    return "".join(SUB_DIGITS.get(ch, ch) for ch in str(n))
+
+
+def slam_pair_key(a, b):
+    return "+".join(sorted([str(a), str(b)]))
+
+
+def slam_component_map(data):
+    return {c.get("id"): c for c in (data.get("slam_components") or []) if c.get("id")}
+
+
+def slam_item_lookup(data):
+    out = {}
+    for it in (data.get("slam_items") or []):
+        out[slam_pair_key(it.get("a"), it.get("b"))] = it
+    return out
+
+
+def slam_combos(picked, data):
+    """선택 재료(중복 가능)에서 서로 다른 2개 조합 → 티어 S→A→B→C, 순방률 내림차순 + 남는 재료."""
+    lookup = slam_item_lookup(data)
+    out = []
+    seen = set()
+    n = len(picked or [])
+    for i in range(n):
+        for j in range(i + 1, n):
+            key = slam_pair_key(picked[i], picked[j])
+            if key in seen:
+                continue
+            seen.add(key)
+            it = lookup.get(key)
+            if not it:
+                continue
+            left = [picked[k] for k in range(n) if k != i and k != j]
+            out.append({"item": it, "left": left})
+    out.sort(key=lambda x: (SLAM_TIER_ORDER.get(x["item"].get("tier"), 9),
+                            -float(x["item"].get("top4") or 0)))
+    return out
+
+
+def slam_math(picked, data, max_slots=3):
+    """조합 ₙC₂ · 순열 ₙP₂ 수치와 실제 가능 조합 목록."""
+    n = len(picked or [])
+    display_n = max(n, int(max_slots or 0))
+    combos = slam_combos(picked, data)
+    return {
+        "picked": n,
+        "display_n": display_n,
+        "comb": display_n * (display_n - 1) // 2,
+        "perm": display_n * (display_n - 1),
+        "theoretical_comb": n * (n - 1) // 2,
+        "actual_comb": len(combos),
+        "combos": combos,
+    }
+
+
 def board_cell_metrics(width):
     """4×7 육각형 배치도 캔버스 폭 -> (셀 폭, 셀 높이, 캔버스 높이, 기본 글자 크기)."""
     w = max(120.0, float(width) - 2.0)
@@ -225,6 +516,9 @@ def load_data(path=None):
     data.setdefault("UNIQUE_TRAITS", [])
     data.setdefault("TRAIT_MIN", {})
     data.setdefault("CHAMPIONS", [])
+    data.setdefault("slam_components", [])
+    data.setdefault("slam_items", [])
+    data.setdefault("slam_tier_meta", {})
     return data
 
 
@@ -1031,6 +1325,9 @@ class OverlayApp:
         self.tier_card_states = []
         self.tip_query = ""
         self.smeech_query = ""
+        self.slam_max = 3
+        self.slam_picked = ["vest", "cloak", "belt"]
+        self.slam_count_btns = {}
         self.hidden = False
         self.pill = None
         self.tab_key = "live"
@@ -1050,6 +1347,9 @@ class OverlayApp:
         self.min_h = MIN_WINDOW_H
         self.max_w = 1824
         self.max_h = 1026
+        self.monitors = []
+        self.virtual_bounds = (0, 0, 1920, 1080)
+        self.monitor_btn = None
         self._w = 420
         self._h = 660
         self._x = 0
@@ -1082,10 +1382,12 @@ class OverlayApp:
         self._setup_hotkey()
         self._start_update_check()
 
-        self.tabs = {"live": self.tab_live, "meta": self.tab_meta, "tips": self.tab_tips}
+        self.tabs = {"live": self.tab_live, "meta": self.tab_meta,
+                     "slam": self.tab_slam, "tips": self.tab_tips}
         self.show_tab("live")
         self._render_smeech()
         self._render_meta()
+        self._render_slam()
         self._render_tips()
         self._tick()
 
@@ -1138,27 +1440,50 @@ class OverlayApp:
             self.scale = 1.0
         self.screen_w = int(sw)
         self.screen_h = int(sh)
+
+        # 듀얼 모니터: 가상 화면 전체 + 모니터별 작업 영역(rcWork) 확보 (실패 시 단일 모니터 폴백)
+        self.monitors = get_monitors((sw, sh))
+        self.virtual_bounds = get_virtual_screen_bounds((sw, sh))
+        prim = _primary_monitor(self.monitors)
+        pwx, pwy, pww, pwh = work_area_of(prim)
+
         self.min_w = int(MIN_WINDOW_W * self.scale)
         self.min_h = int(MIN_WINDOW_H * self.scale)
-        self.max_w = max(self.min_w, int(sw * MAX_SCREEN_RATIO))
-        self.max_h = max(self.min_h, int(sh * MAX_SCREEN_RATIO))
+        self.max_w = max(self.min_w, int(pww * MAX_SCREEN_RATIO))
+        self.max_h = max(self.min_h, int(pwh * MAX_SCREEN_RATIO))
         self.preset_dims = preset_sizes(self.scale, self.min_w, self.min_h, self.max_w, self.max_h)
 
-        # 기본값: 중(M) 프리셋을 화면 오른쪽 위에
+        # 기본값: 중(M) 프리셋을 주 모니터 작업 영역의 오른쪽 위에
         dw, dh = self.preset_dims.get(DEFAULT_PRESET, (int(420 * self.scale), int(660 * self.scale)))
-        x = max(0, sw - dw - int(24 * self.scale))
-        y = max(0, int(60 * self.scale))
+        margin = int(round(24 * self.scale))
+        top = int(round(60 * self.scale))
+        x = pwx + pww - dw - margin
+        y = pwy + top
+        x, y = clamp_into_work(x, y, dw, dh, (pwx, pwy, pww, pwh))
+        self._default_pos = (int(x), int(y))
 
-        # 마지막 창 크기·위치 복원 (파일이 없거나 깨졌거나 범위를 벗어나면 조용히 기본값)
+        # 마지막 창 크기·위치 복원 — 실제로 겹치는 모니터의 작업 영역 안에서 그대로 복원(음수 좌표 보존).
+        # 연결 해제된 모니터에 있던 좌표면 주 모니터 우상단으로 안전 복귀.
         saved = load_settings(self.settings_file)
         if saved:
-            w, h = clamp_window_size(saved.get("width", dw), saved.get("height", dh),
-                                     self.min_w, self.min_h, self.max_w, self.max_h)
-            sx, sy = sanitize_position(saved.get("x", x), saved.get("y", y), w, h, sw, sh)
-            dw, dh, x, y = w, h, sx, sy
+            sv_w = saved.get("width", dw)
+            sv_h = saved.get("height", dh)
+            sv_x = saved.get("x", x)
+            sv_y = saved.get("y", y)
+            hit, best_area = None, 0
+            for m in self.monitors:
+                area = _rect_intersection(int(sv_x), int(sv_y), int(sv_w), int(sv_h),
+                                          m["x"], m["y"], m["w"], m["h"])
+                if area > best_area:
+                    hit, best_area = m, area
+            if hit is not None:
+                mmin_w, mmin_h, mmax_w, mmax_h = self._monitor_limits(hit)
+                w = clamp_window_size(sv_w, sv_h, mmin_w, mmin_h, mmax_w, mmax_h)
+                sx, sy = restore_window_position(sv_x, sv_y, w, h, self.monitors, self.scale)
+                dw, dh, x, y = w, h, sx, sy
 
         self._w, self._h, self._x, self._y = int(dw), int(dh), int(x), int(y)
-        r.geometry("%dx%d%+d%+d" % (self._w, self._h, self._x, self._y))
+        r.geometry(format_geometry(self._w, self._h, self._x, self._y))
         r.protocol("WM_DELETE_WINDOW", self.close)
         self.size_preset = match_preset(dw, dh, self.preset_dims)
 
@@ -1205,6 +1530,14 @@ class OverlayApp:
         self.btn_hide = FlatButton(hrow1, "F8 숨김", self.hide, bg=CARD2, fg=TEXT,
                                    hover=CARD_HOVER, padx=8, pady=4, font=self.f_small)
         self.btn_hide.pack(side="right", padx=(0, 6))
+
+        # 모니터가 2대 이상 감지될 때만 나타나는 원클릭 모니터 이동 버튼 (예: M1→2)
+        self.monitor_btn = None
+        if len(self._monitors()) >= 2:
+            self.monitor_btn = FlatButton(hrow1, "M1→2", self.cycle_monitor, bg=CARD2, fg=TEXT,
+                                          hover=CARD_HOVER, padx=5, pady=4, font=self.f_small)
+            self.monitor_btn.pack(side="right", padx=(0, 6))
+            self._sync_monitor_button()
 
         dot = tk.Canvas(hrow1, width=10, height=10, bg=PANEL, highlightthickness=0)
         dot.create_oval(1, 1, 9, 9, fill=ACCENT, outline="")
@@ -1262,7 +1595,7 @@ class OverlayApp:
         tabbar.pack(fill="x")
         self.tabbar = tabbar
         self.tab_btns = {}
-        for i, (key, label) in enumerate((("live", "실시간 · 스미치"), ("meta", "메타 %s" % PATCH), ("tips", "삼신기 · 경고"))):
+        for i, (key, label) in enumerate((("live", "실시간"), ("meta", "메타"), ("slam", "슬램"), ("tips", "삼신기"))):
             tb = TabButton(tabbar, label, lambda k=key: self.show_tab(k), self.f_bold)
             tb.grid(row=0, column=i, sticky="ew", padx=1)
             tabbar.grid_columnconfigure(i, weight=1, uniform="tabs")
@@ -1279,10 +1612,12 @@ class OverlayApp:
 
         self.tab_live = tk.Frame(self.body, bg=BG)
         self.tab_meta = tk.Frame(self.body, bg=BG)
+        self.tab_slam = tk.Frame(self.body, bg=BG)
         self.tab_tips = tk.Frame(self.body, bg=BG)
 
         self._build_tab_live()
         self._build_tab_meta()
+        self._build_tab_slam()
         self._build_tab_tips()
 
         # ---- resize handles (테두리 3면 + 두 모서리, 모두 마우스 좌표 기반)
@@ -1459,6 +1794,63 @@ class OverlayApp:
         self.mtips_box = tk.Frame(m, bg=BG)
         self.mtips_box.pack(fill="x", padx=(0, 6), pady=(4, 12))
 
+    def _build_tab_slam(self):
+        tab = self.tab_slam
+        self.slam_scroll = ScrollFrame(tab, bg=BG)
+        self.slam_scroll.pack(fill="both", expand=True, padx=(10, 4), pady=(4, 0))
+        sm = self.slam_scroll.inner
+
+        hrow = tk.Frame(sm, bg=BG)
+        hrow.pack(fill="x", padx=(0, 6), pady=(6, 0))
+        tk.Label(hrow, text="초반 슬램 계산기", bg=BG, fg=TEXT, font=self.f_h2).pack(side="left")
+        FlatButton(hrow, "초기화", self.reset_slam, bg=CARD, fg=MUTED, hover=CARD2,
+                   padx=8, pady=3, font=self.f_small).pack(side="right")
+
+        desc = tk.Label(sm, text="재료 2~6개를 고르면 완성 아이템을 티어순(S→A→B→C)으로 보여 주고, "
+                                 "남는 재료로 만들 다음 후보를 알려 드립니다. 같은 재료 여러 개 OK.",
+                        bg=BG, fg=MUTED, font=self.f_small, justify="left", anchor="w")
+        desc.pack(fill="x", padx=(0, 6), pady=(4, 6))
+        self._wrap_pair(desc, sm, 12)
+
+        crow = tk.Frame(sm, bg=BG)
+        crow.pack(fill="x", padx=(0, 6), pady=(0, 4))
+        tk.Label(crow, text="재료 개수", bg=BG, fg=MUTED, font=self.f_small).pack(side="left", padx=(0, 6))
+        self.slam_count_btns = {}
+        for k in (2, 3, 4, 5, 6):
+            b = FlatButton(crow, str(k), lambda kk=k: self.set_slam_max(kk), bg=CARD, fg=MUTED,
+                           hover=CARD2, padx=9, pady=3, font=self.f_small)
+            b.pack(side="left", padx=(0, 4))
+            self.slam_count_btns[k] = b
+
+        self.slam_title = tk.Label(sm, text="", bg=BG, fg=TEXT, font=self.f_bold, anchor="w")
+        self.slam_title.pack(fill="x", padx=(0, 6), pady=(4, 2))
+        self.slam_picked_flow = FlowFrame(sm, bg=BG, hgap=5, vgap=5)
+        self.slam_picked_flow.pack(fill="x", padx=(0, 6), pady=(2, 4))
+
+        tk.Label(sm, text="기본 재료 (눌러서 추가 · 같은 재료 중복 가능)", bg=BG, fg=TEXT, font=self.f_bold,
+                 anchor="w").pack(fill="x", padx=(0, 6), pady=(6, 2))
+        self.slam_comp_flow = FlowFrame(sm, bg=BG, hgap=5, vgap=5)
+        self.slam_comp_flow.pack(fill="x", padx=(0, 6), pady=(2, 0))
+
+        self.slam_math = tk.Label(sm, text="", bg=CARD, fg=TEXT, font=self.f_bold, anchor="w",
+                                  justify="left", padx=10, pady=7)
+        self.slam_math.pack(fill="x", padx=(0, 6), pady=(10, 2))
+        self.slam_math_sub = tk.Label(sm, text="", bg=BG, fg=MUTED, font=self.f_small, anchor="w",
+                                      justify="left")
+        self.slam_math_sub.pack(fill="x", padx=(0, 6), pady=(0, 4))
+        self._wrap_pair(self.slam_math_sub, sm, 12)
+
+        self.slam_res_title = tk.Label(sm, text="", bg=BG, fg=TEXT, font=self.f_bold, anchor="w")
+        self.slam_res_title.pack(fill="x", padx=(0, 6), pady=(6, 2))
+        self.slam_res_box = tk.Frame(sm, bg=BG)
+        self.slam_res_box.pack(fill="x", padx=(0, 6), pady=(0, 0))
+
+        tk.Frame(sm, bg=BORDER, height=1).pack(fill="x", padx=(0, 6), pady=(10, 8))
+        tk.Label(sm, text="슬램 티어표 (36종)", bg=BG, fg=TEXT, font=self.f_bold,
+                 anchor="w").pack(fill="x", padx=(0, 6))
+        self.slam_tier_box = tk.Frame(sm, bg=BG)
+        self.slam_tier_box.pack(fill="x", padx=(0, 6), pady=(4, 12))
+
     def _build_tab_tips(self):
         tab = self.tab_tips
         top = tk.Frame(tab, bg=BG)
@@ -1539,6 +1931,7 @@ class OverlayApp:
         if e.width > 1 and e.height > 1 and (int(e.width) != self._w or int(e.height) != self._h):
             self._w, self._h = int(e.width), int(e.height)
             self._schedule_settle()
+        self._sync_monitor_button()
 
     def _on_f8(self, _e=None):
         self.toggle_hide()
@@ -1597,11 +1990,17 @@ class OverlayApp:
             return
         x = int(e.x_root - self._drag[0])
         y = int(e.y_root - self._drag[1])
+        # 가상 화면(모든 모니터 합집합) 전체 안에서 자유롭게 이동 — 최소 가시 영역만 남김
+        vb = getattr(self, "virtual_bounds", None) or (0, 0, self.screen_w, self.screen_h)
+        vx, vy, vw, vh = vb
+        x = max(int(vx) - self._w + 80, min(int(vx) + int(vw) - 80, x))
+        y = max(int(vy), min(int(vy) + int(vh) - 60, y))
         self._x, self._y = x, y
         try:
-            self.root.geometry("+%d+%d" % (x, y))
+            self.root.geometry("+%d%+d" % (x, y))
         except Exception:
             pass
+        self._sync_monitor_button()
         self._schedule_save()
 
     def _resize_start(self, e, mode="se"):
@@ -1634,29 +2033,125 @@ class OverlayApp:
         if "n" in mode:
             h = h0 - dy
         w, h = clamp_window_size(w, h, self.min_w, self.min_h, self.max_w, self.max_h)
+        m = self._current_monitor()
+        min_w, min_h, max_w, max_h = self._monitor_limits(m)
+        w, h = clamp_window_size(w, h, min_w, min_h, max_w, max_h)
         # 왼쪽/위쪽 가장자리를 끌면 반대쪽 가장자리는 고정
         if "w" in mode:
             x = x0 + (w0 - w)
         if "n" in mode:
             y = y0 + (h0 - h)
-        self._apply_geometry(w, h, x, y)
+        self._apply_geometry(w, h, x, y, monitor=m)
 
     def _resize_end(self, _e=None):
         self._resize = None
         self._schedule_settle(delay=60)
         self._schedule_save()
 
+    # ------------------------------------------------------------------ monitors
+    def _monitors(self):
+        ms = getattr(self, "monitors", None)
+        if ms:
+            return ms
+        sw = getattr(self, "screen_w", 1920)
+        sh = getattr(self, "screen_h", 1080)
+        return [_fallback_monitor(sw, sh)]
+
+    def _refresh_monitors(self):
+        """모니터 구성 재조회(모니터를 꼽았다 뺐을 수 있음). Windows만 재열거, 그 외는 기존 목록 유지."""
+        ms = getattr(self, "monitors", None)
+        if os.name != "nt":
+            return ms if ms else self._monitors()
+        sw = getattr(self, "screen_w", 1920)
+        sh = getattr(self, "screen_h", 1080)
+        try:
+            new_ms = get_monitors((sw, sh))
+            vb = get_virtual_screen_bounds((sw, sh))
+        except Exception:
+            return self._monitors()
+        if new_ms:
+            self.monitors = new_ms
+            self.virtual_bounds = vb
+        return self._monitors()
+
+    def _current_monitor(self):
+        """현재 창 중심이 속한 모니터."""
+        cx = self._x + self._w / 2.0
+        cy = self._y + self._h / 2.0
+        return monitor_for_point(cx, cy, self._monitors())
+
+    def _monitor_limits(self, m):
+        """모니터 작업 영역 95% 기준 (min_w, min_h, max_w, max_h)."""
+        _wx, _wy, ww, wh = work_area_of(m)
+        scale = getattr(self, "scale", 1.0) or 1.0
+        min_w = int(getattr(self, "min_w", int(MIN_WINDOW_W * scale)))
+        min_h = int(getattr(self, "min_h", int(MIN_WINDOW_H * scale)))
+        max_w = max(min_w, int(ww * MAX_SCREEN_RATIO))
+        max_h = max(min_h, int(wh * MAX_SCREEN_RATIO))
+        return min_w, min_h, max_w, max_h
+
+    def _preset_dims_for(self, m):
+        min_w, min_h, max_w, max_h = self._monitor_limits(m)
+        return preset_sizes(getattr(self, "scale", 1.0) or 1.0, min_w, min_h, max_w, max_h)
+
+    def _monitor_index(self, monitors=None):
+        ms = monitors if monitors is not None else self._monitors()
+        m = self._current_monitor()
+        for i, mm in enumerate(ms):
+            if mm is m or (mm.get("x"), mm.get("y"), mm.get("w"), mm.get("h")) == \
+                    (m.get("x"), m.get("y"), m.get("w"), m.get("h")):
+                return i
+        return 0
+
+    def _sync_monitor_button(self, monitors=None):
+        btn = getattr(self, "monitor_btn", None)
+        if btn is None:
+            return
+        ms = monitors if monitors is not None else self._monitors()
+        try:
+            if len(ms) < 2:
+                btn.pack_forget()
+                return
+            cur = self._monitor_index(ms)
+            nxt = (cur + 1) % len(ms)
+            btn.set_style(text="M%d→%d" % (cur + 1, nxt + 1))
+        except Exception:
+            pass
+
+    def cycle_monitor(self):
+        """다음 모니터의 작업 영역 오른쪽 위로 즉시 이동 + 위치 저장."""
+        ms = self._refresh_monitors()
+        if len(ms) < 2:
+            self._sync_monitor_button(ms)
+            return None
+        cur = self._monitor_index(ms)
+        nxt = (cur + 1) % len(ms)
+        m = ms[nxt]
+        wx, wy, ww, wh = work_area_of(m)
+        min_w, min_h, max_w, max_h = self._monitor_limits(m)
+        w, h = clamp_window_size(self._w, self._h, min_w, min_h, max_w, max_h)
+        scale = getattr(self, "scale", 1.0) or 1.0
+        margin = int(round(24 * scale))
+        top = int(round(60 * scale))
+        x, y = clamp_into_work(wx + ww - w - margin, wy + top, w, h, (wx, wy, ww, wh))
+        self._apply_geometry(w, h, x, y, monitor=m)
+        self._sync_monitor_button(ms)
+        self._schedule_save(delay=0)
+        return nxt
+
     # ------------------------------------------------------------------ size
-    def _apply_geometry(self, w, h, x=None, y=None):
+    def _apply_geometry(self, w, h, x=None, y=None, monitor=None):
         if x is None:
             x = self._x
         if y is None:
             y = self._y
-        w, h = clamp_window_size(w, h, self.min_w, self.min_h, self.max_w, self.max_h)
-        x, y = sanitize_position(x, y, w, h, self.screen_w, self.screen_h)
+        m = monitor if monitor is not None else self._current_monitor()
+        min_w, min_h, max_w, max_h = self._monitor_limits(m)
+        w, h = clamp_window_size(w, h, min_w, min_h, max_w, max_h)
+        x, y = clamp_into_work(x, y, w, h, work_area_of(m))
         self._w, self._h, self._x, self._y = int(w), int(h), int(x), int(y)
         try:
-            self.root.geometry("%dx%d%+d%+d" % (self._w, self._h, self._x, self._y))
+            self.root.geometry(format_geometry(self._w, self._h, self._x, self._y))
         except Exception:
             pass
         self._on_geometry_changed(self._w, self._h)
@@ -1667,27 +2162,30 @@ class OverlayApp:
         self._schedule_save()
 
     def apply_preset(self, key):
-        """소/중/대 프리셋 즉시 적용 (화면 95% 클램프 + 화면 밖 위치 보정)."""
+        """소/중/대 프리셋 즉시 적용 — 현재 창 중심이 속한 모니터의 rcWork 95% 기준."""
         dims = self.preset_dims.get(key)
         if not dims:
             return
-        w, h = dims
-        x = min(max(0, self._x), max(0, self.screen_w - w))
-        y = min(max(0, self._y), max(0, self.screen_h - h))
-        self._apply_geometry(w, h, x, y)
+        m = self._current_monitor()
+        min_w, min_h, max_w, max_h = self._monitor_limits(m)
+        sizes = self._preset_dims_for(m)
+        w, h = sizes.get(key, clamp_window_size(dims[0], dims[1], min_w, min_h, max_w, max_h))
+        x, y = clamp_into_work(self._x, self._y, w, h, work_area_of(m))
+        self._apply_geometry(w, h, x, y, monitor=m)
 
     def zoom_step(self, steps):
-        """−/+ 버튼·Ctrl+휠 1회분 미세 크기 변경 (비율 유지)."""
-        w, h = zoom_window_size(self._w, self._h, steps, self.min_w, self.min_h,
-                                self.max_w, self.max_h)
-        self._apply_geometry(w, h, self._x, self._y)
+        """−/+ 버튼·Ctrl+휠 1회분 미세 크기 변경 (비율 유지 · 현재 모니터 기준)."""
+        m = self._current_monitor()
+        min_w, min_h, max_w, max_h = self._monitor_limits(m)
+        w, h = zoom_window_size(self._w, self._h, steps, min_w, min_h, max_w, max_h)
+        self._apply_geometry(w, h, self._x, self._y, monitor=m)
 
     def _sync_preset_buttons(self, w=None, h=None):
         if w is None:
             w = self._w
         if h is None:
             h = self._h
-        key = match_preset(w, h, self.preset_dims)
+        key = match_preset(w, h, self._preset_dims_for(self._current_monitor()))
         self.size_preset = key
         for k, btn in getattr(self, "preset_btns", {}).items():
             try:
@@ -1719,6 +2217,7 @@ class OverlayApp:
         self._settle_job = None
         self._sync_preset_buttons()
         self._refresh_tier_boards()
+        self._sync_monitor_button()
         self._schedule_save()
 
     def _schedule_save(self, delay=500):
@@ -1891,7 +2390,8 @@ class OverlayApp:
     # ------------------------------------------------------------------ tabs
     def show_tab(self, key):
         self.tab_key = key
-        for k, frame in (("live", self.tab_live), ("meta", self.tab_meta), ("tips", self.tab_tips)):
+        for k, frame in (("live", self.tab_live), ("meta", self.tab_meta),
+                         ("slam", self.tab_slam), ("tips", self.tab_tips)):
             if k == key:
                 frame.pack(fill="both", expand=True)
             else:
@@ -2275,7 +2775,8 @@ class OverlayApp:
         self._wrap_pair(desc, box, 4)
 
         panel = tk.Frame(wrap, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
-        state = {"wrap": wrap, "panel": panel, "r": r, "cue": cue, "built": False, "canvas": None}
+        state = {"wrap": wrap, "panel": panel, "r": r, "cue": cue, "built": False, "canvas": None,
+                 "level": tier_default_level(r), "level_btns": {}, "head_lbl": None, "tip_lbl": None}
         self.tier_card_states.append(state)
         for w in (card, box, name, desc, badge, right, cue):
             w.bind("<Button-1>", lambda _e, s=state: self._toggle_tier(s))
@@ -2309,33 +2810,98 @@ class OverlayApp:
         state["cue"].configure(text="배치도 ▴")
 
     def _build_tier_panel(self, panel, r, state=None):
-        board = r.get("board") or []
+        keys = tier_level_keys(r)
+        level = tier_default_level(r)
+        if state is not None and state.get("level") in keys:
+            level = state["level"]
+        board, _empty, tip_text, level = tier_level_data(r, level)
         body = tk.Frame(panel, bg=CARD)
         body.pack(fill="x", padx=10, pady=8)
+        if state is not None:
+            state["level"] = level
+
+        # 레벨 칩 (6렙 · 7렙 · 8렙 · 9렙) — 클릭 시 배치도·배치 핵심 즉시 전환
+        if keys:
+            lv_row = tk.Frame(body, bg=CARD)
+            lv_row.pack(fill="x", pady=(0, 6))
+            if state is not None:
+                state["level_btns"] = {}
+            for k in keys:
+                on = (k == level)
+                b = FlatButton(lv_row, "%s렙" % k, lambda kk=k: self._set_tier_level(state, kk),
+                               bg=ACCENT if on else CARD2, fg="#08111d" if on else MUTED,
+                               hover="#6ab3ff" if on else CARD_HOVER,
+                               padx=9, pady=3, font=self.f_small)
+                b.pack(side="left", padx=(0, 5))
+                if state is not None:
+                    state["level_btns"][k] = b
+
         head = tk.Frame(body, bg=CARD)
         head.pack(fill="x", pady=(0, 4))
-        tk.Label(head, text="4×7 배치도", bg=CARD, fg=TEXT, font=self.f_bold).pack(side="left")
+        head_text = ("4×7 배치도 · %s렙 (%d기물)" % (level, len(board))) if level else "4×7 배치도"
+        head_lbl = tk.Label(head, text=head_text, bg=CARD, fg=TEXT, font=self.f_bold)
+        head_lbl.pack(side="left")
+        if state is not None:
+            state["head_lbl"] = head_lbl
         tk.Label(head, text="위가 1열 · 상대 진영", bg=CARD, fg=DIM, font=self.f_tiny).pack(side="right")
         if board:
             canvas = tk.Canvas(body, bg=CARD, height=150, highlightthickness=0, bd=0)
             canvas.pack(fill="x")
             if state is not None:
                 state["canvas"] = canvas
-            self._draw_tier_board(canvas, r)
-            canvas.bind("<Configure>", lambda e, c=canvas, rr=r: self._draw_tier_board(c, rr))
+            self._draw_tier_board(canvas, r, level)
+            canvas.bind("<Configure>", lambda e, c=canvas, rr=r, s=state:
+                        self._draw_tier_board(c, rr, s.get("level") if s else None))
             lg = tk.Frame(body, bg=CARD)
             lg.pack(fill="x", pady=(6, 0))
             for label, col in (("탱커", "#60A5FA"), ("메인캐리", "#F87171"),
                                ("서브딜", "#C4B5FD"), ("서포터", "#2DD4BF"), ("비움", "#FBBF24")):
                 tk.Label(lg, text="● " + label, bg=CARD, fg=col, font=self.f_tiny).pack(side="left", padx=(0, 7))
-        tip_text = r.get("posTip")
         if tip_text:
             tip = tk.Label(body, text="배치 핵심 · " + tip_text, bg=CARD2, fg="#cfd6e2", font=self.f_small,
                            anchor="w", justify="left", padx=8, pady=6)
             tip.pack(fill="x", pady=(6, 0))
             self._wrap_pair(tip, body, 22)
+            if state is not None:
+                state["tip_lbl"] = tip
 
-    def _draw_tier_board(self, canvas, r):
+    def _set_tier_level(self, state, key):
+        """레벨 칩 클릭: 배치도 캔버스·헤더·배치 핵심 문구를 즉시 그 레벨로 전환."""
+        if state is None:
+            return False
+        r = state["r"]
+        keys = tier_level_keys(r)
+        key = str(key)
+        if key not in keys:
+            return False
+        state["level"] = key
+        for k, b in (state.get("level_btns") or {}).items():
+            try:
+                if k == key:
+                    b.set_style(bg=ACCENT, fg="#08111d", hover="#6ab3ff")
+                else:
+                    b.set_style(bg=CARD2, fg=MUTED, hover=CARD_HOVER)
+            except Exception:
+                pass
+        board, _empty, tip, _lvl = tier_level_data(r, key)
+        canvas = state.get("canvas")
+        if canvas is not None:
+            self._draw_tier_board(canvas, r, key)
+        head = state.get("head_lbl")
+        if head is not None:
+            try:
+                head.configure(text="4×7 배치도 · %s렙 (%d기물)" % (key, len(board)))
+            except Exception:
+                pass
+        tip_lbl = state.get("tip_lbl")
+        if tip_lbl is not None:
+            try:
+                tip_lbl.configure(text="배치 핵심 · " + tip)
+            except Exception:
+                pass
+        return True
+
+    def _draw_tier_board(self, canvas, r, level=None):
         try:
             w = canvas.winfo_width()
         except Exception:
@@ -2350,11 +2916,12 @@ class OverlayApp:
         except Exception:
             return
         fills = {"tank": "#1D4ED8", "carry": "#B91C1C", "sub": "#7C3AED", "sup": "#0F766E"}
+        board, empty_cells, _tip, _lvl = tier_level_data(r, level)
         unit_at = {}
-        for u in (r.get("board") or []):
+        for u in board:
             unit_at[(u.get("r"), u.get("c"))] = u
         empty_at = set()
-        for pair in (r.get("empty") or []):
+        for pair in empty_cells:
             try:
                 empty_at.add((int(pair[0]), int(pair[1])))
             except Exception:
@@ -2407,9 +2974,190 @@ class OverlayApp:
                 continue
             try:
                 if canvas.winfo_exists() and canvas.winfo_ismapped():
-                    self._draw_tier_board(canvas, s["r"])
+                    self._draw_tier_board(canvas, s["r"], s.get("level"))
             except Exception:
                 pass
+
+    # ------------------------------------------------------------------ slam tab
+    def set_slam_max(self, k):
+        try:
+            k = int(k)
+        except Exception:
+            return
+        if k not in (2, 3, 4, 5, 6):
+            return
+        self.slam_max = k
+        if len(self.slam_picked) > k:
+            self.slam_picked = self.slam_picked[:k]
+        self._render_slam()
+
+    def add_slam_comp(self, cid):
+        if not cid or cid not in slam_component_map(self.data):
+            return
+        if len(self.slam_picked) >= self.slam_max:
+            self.slam_picked = self.slam_picked[1:]  # 가득 차면 가장 오래된 재료 제거(JS와 동일)
+        self.slam_picked.append(cid)
+        self._render_slam()
+
+    def remove_slam_at(self, idx):
+        if 0 <= idx < len(self.slam_picked):
+            self.slam_picked = self.slam_picked[:idx] + self.slam_picked[idx + 1:]
+        self._render_slam()
+
+    def reset_slam(self):
+        self.slam_picked = []
+        self._render_slam()
+
+    def _render_slam(self):
+        if not hasattr(self, "slam_res_box"):
+            return
+        data = self.data
+        picked = [p for p in getattr(self, "slam_picked", []) if p]
+        max_slots = int(getattr(self, "slam_max", 3) or 3)
+        comps = slam_component_map(data)
+        for k, b in getattr(self, "slam_count_btns", {}).items():
+            try:
+                if k == max_slots:
+                    b.set_style(bg=ACCENT, fg="#08111d", hover="#6ab3ff")
+                else:
+                    b.set_style(bg=CARD, fg=MUTED, hover=CARD2)
+            except Exception:
+                pass
+        self.slam_title.configure(text="내 재료  %d / %d" % (len(picked), max_slots))
+
+        # 내 재료 칩 (클릭 → 제거)
+        self.slam_picked_flow.clear()
+        if picked:
+            for idx, cid in enumerate(picked):
+                name = comps.get(cid, {}).get("name", cid)
+                chip = tk.Label(self.slam_picked_flow, text="%s ×" % name, bg=CHIP_ON_BG, fg=CHIP_ON_FG,
+                                font=self.f_small, padx=8, pady=2, cursor="hand2")
+                chip.bind("<Button-1>", lambda _e, i=idx: self.remove_slam_at(i))
+                self.slam_picked_flow.add(chip)
+        else:
+            hint = tk.Label(self.slam_picked_flow, text="아래 기본 재료를 눌러 추가하세요.", bg=BG, fg=DIM,
+                            font=self.f_small)
+            self.slam_picked_flow.add(hint)
+        self.slam_picked_flow.after_idle(self.slam_picked_flow.relayout)
+
+        # 기본 재료 8종 칩 (개수 배지 표시 · 중복 선택 가능)
+        counts = {}
+        for c in picked:
+            counts[c] = counts.get(c, 0) + 1
+        self.slam_comp_flow.clear()
+        for cid, comp in comps.items():
+            n = counts.get(cid, 0)
+            label = "%s ×%d" % (comp.get("name", cid), n) if n else comp.get("name", cid)
+            chip = tk.Label(self.slam_comp_flow, text=label,
+                            bg=CHIP_ON_BG if n else CARD2, fg=CHIP_ON_FG if n else TEXT,
+                            font=self.f_small, padx=9, pady=3, cursor="hand2")
+            chip.bind("<Button-1>", lambda _e, c=cid: self.add_slam_comp(c))
+            self.slam_comp_flow.add(chip)
+        self.slam_comp_flow.after_idle(self.slam_comp_flow.relayout)
+
+        # 조합 ₙC₂ · 순열 ₙP₂
+        math = slam_math(picked, data, max_slots)
+        dn = math["display_n"]
+        self.slam_math.configure(text="조합  %sC₂ = %d가지   ·   순열  %sP₂ = %d가지" % (
+            slam_to_sub(dn), math["comb"], slam_to_sub(dn), math["perm"]))
+        if math["picked"] < 2:
+            self.slam_math_sub.configure(text="재료를 2개 이상 고르면 실제 조합 결과가 나옵니다.")
+        elif math["actual_comb"] < math["theoretical_comb"]:
+            self.slam_math_sub.configure(text="실제 가능한 조합 %d가지 (같은 재료 중복 제외 · 이론 %d가지) · 먼저 만들 1순위와 남는 재료 킵 순서를 보세요." % (
+                math["actual_comb"], math["theoretical_comb"]))
+        else:
+            self.slam_math_sub.configure(text="실제 가능한 조합 %d가지 · 먼저 만들 1순위와 남는 재료 킵 순서를 보세요." % math["actual_comb"])
+
+        self._clear(self.slam_res_box)
+        combos = math["combos"]
+        if math["picked"] < 2:
+            self.slam_res_title.configure(text="완성 아이템 (재료 2개 이상)")
+            tk.Label(self.slam_res_box, text="재료를 2개 이상 고르면 조합 순위와 남는 재료 다음 후보가 바로 떠요.",
+                     bg=BG, fg=MUTED, font=self.f_small, anchor="w", justify="left").pack(fill="x", pady=6)
+        else:
+            self.slam_res_title.configure(text="완성 아이템 %d가지 (티어순 S → A → B → C)" % len(combos))
+            for i, c in enumerate(combos):
+                self._slam_result_card(self.slam_res_box, c, i, comps, data)
+
+        # 전체 36종 티어표 (컴팩트)
+        self._clear(self.slam_tier_box)
+        tier_meta = data.get("slam_tier_meta") or {}
+        items = data.get("slam_items") or []
+        tier_cols = {"S": GOOD, "A": ACCENT, "B": GOLD, "C": BAD}
+        for tier in ("S", "A", "B", "C"):
+            rows = [it for it in items if it.get("tier") == tier]
+            rows.sort(key=lambda it: -float(it.get("top4") or 0))
+            if not rows:
+                continue
+            tm = tier_meta.get(tier) or {}
+            tk.Label(self.slam_tier_box, text="■ %s (%d종)" % (tm.get("name") or tier, len(rows)),
+                     bg=BG, fg=tier_cols.get(tier, MUTED), font=self.f_bold, anchor="w").pack(fill="x", pady=(4, 1))
+            for it in rows:
+                a = comps.get(it.get("a"), {}).get("name", it.get("a"))
+                b = comps.get(it.get("b"), {}).get("name", it.get("b"))
+                line = "%s — %s+%s · %s · 순방 %.1f%% (%.2f등)" % (
+                    it.get("name", ""), a, b, it.get("tag", ""),
+                    float(it.get("top4") or 0), float(it.get("avg") or 0))
+                lbl = tk.Label(self.slam_tier_box, text=line, bg=CARD, fg="#cfd6e2", font=self.f_tiny,
+                               anchor="w", justify="left", padx=8, pady=4)
+                lbl.pack(fill="x", pady=1)
+                self._wrap_pair(lbl, self.slam_tier_box, 18)
+
+    def _slam_result_card(self, parent, combo, idx, comps, data):
+        it = combo["item"]
+        tier = it.get("tier", "")
+        colors = {"S": ("#143324", GOOD), "A": ("#132a45", ACCENT),
+                  "B": ("#3b2f12", GOLD), "C": ("#3a1a1a", BAD)}
+        b_bg, b_fg = colors.get(tier, (CARD2, MUTED))
+        card = tk.Frame(parent, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+        card.pack(fill="x", pady=3)
+        body = tk.Frame(card, bg=CARD)
+        body.pack(fill="x", padx=10, pady=8)
+
+        top = tk.Frame(body, bg=CARD)
+        top.pack(fill="x")
+        badge = tk.Label(top, text="%s · %s" % (tier, it.get("act", "")), bg=b_bg, fg=b_fg,
+                         font=self.f_tiny, padx=7, pady=2)
+        badge.pack(side="right", anchor="n")
+        rank = "1순위 · " if idx == 0 and tier in ("S", "A") else ""
+        name = tk.Label(top, text=rank + it.get("name", ""), bg=CARD, fg=TEXT, font=self.f_bold,
+                        anchor="w", justify="left")
+        name.pack(side="left", fill="x", expand=True)
+        self._wrap_pair(name, top, 4)
+
+        a = comps.get(it.get("a"), {}).get("name", it.get("a"))
+        b = comps.get(it.get("b"), {}).get("name", it.get("b"))
+        sub_txt = "%s + %s · %s · 순방 %.1f%% (%.2f등)" % (
+            a, b, it.get("tag", ""), float(it.get("top4") or 0), float(it.get("avg") or 0))
+        lbl_sub = tk.Label(body, text=sub_txt, bg=CARD, fg=MUTED, font=self.f_small,
+                           anchor="w", justify="left")
+        lbl_sub.pack(fill="x", pady=(3, 0))
+        note = tk.Label(body, text=it.get("note", ""), bg=CARD, fg="#cfd6e2", font=self.f_small,
+                        anchor="w", justify="left")
+        note.pack(fill="x", pady=(2, 0))
+        for lb in (lbl_sub, note):
+            self._wrap_pair(lb, body, 4)
+
+        left = combo.get("left") or []
+        left_txt = ""
+        if len(left) == 1:
+            lid = left[0]
+            comp = comps.get(lid, {})
+            left_txt = "남는 1개: %s → %s" % (comp.get("name", lid), comp.get("leftTip", ""))
+        elif len(left) >= 2:
+            names = " · ".join(comps.get(x, {}).get("name", x) for x in left)
+            sub_combos = slam_combos(left, data)
+            if sub_combos:
+                nxt = sub_combos[0]["item"]
+                left_txt = "남는 %d개: %s → 다음 후보: %s (%s)" % (
+                    len(left), names, nxt.get("name", ""), nxt.get("tier", ""))
+            else:
+                left_txt = "남는 %d개: %s" % (len(left), names)
+        if left_txt:
+            lbl_left = tk.Label(body, text=left_txt, bg=CARD2, fg="#cfd6e2", font=self.f_small,
+                                anchor="w", justify="left", padx=8, pady=5)
+            lbl_left.pack(fill="x", pady=(5, 0))
+            self._wrap_pair(lbl_left, body, 20)
 
     # ------------------------------------------------------------------ tips tab
     def _on_tip_query(self, *_a):
@@ -2489,17 +3237,46 @@ def self_test(out_path="tft_overlay_selftest.txt"):
         data = load_data()
         tiers = data.get("META_TIERS", [])
         boards = sum(1 for t in tiers if isinstance(t.get("board"), list) and t.get("board") and t.get("posTip"))
-        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d" % (
+        # 레벨별(6/7/8/9렙) 배치도 검증: 12덱 모두 4레벨 · 기물 수 == 레벨 숫자
+        levels_ok = bool(tiers)
+        level_count = 0
+        for t in tiers:
+            keys = tier_level_keys(t)
+            if keys != ["6", "7", "8", "9"]:
+                levels_ok = False
+                break
+            for k in keys:
+                b = (t.get("levels") or {}).get(k, {}).get("board") or []
+                if len(b) != int(k):
+                    levels_ok = False
+                level_count += 1
+        # 슬램 데이터 검증: 재료 8종 · 완성 아이템 36종 · 36조합 모두 커버
+        slam_comps = data.get("slam_components", [])
+        slam_items = data.get("slam_items", [])
+        covered = {slam_pair_key(it.get("a"), it.get("b")) for it in slam_items}
+        slam_ok = (len(slam_comps) == 8 and len(slam_items) == 36 and len(covered) == 36)
+        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s slam_components=%d slam_items=%d" % (
             resource_path("tft_data.json"),
             len(data.get("CHAMP_TIPS", {})),
             len(tiers),
             len(data.get("META_TIPS", [])),
             len(data.get("CHAMPIONS", [])),
             boards,
+            level_count,
+            "OK" if levels_ok else "FAIL",
+            len(slam_comps),
+            len(slam_items),
         )
         code = 0
         if not tiers or boards != len(tiers):
             summary = "FAIL tier_boards=%d/%d" % (boards, len(tiers))
+            code = 1
+        elif not levels_ok:
+            summary = "FAIL tier_levels=%d" % level_count
+            code = 1
+        elif not slam_ok:
+            summary = "FAIL slam_components=%d slam_items=%d slam_covered=%d" % (
+                len(slam_comps), len(slam_items), len(covered))
             code = 1
     except Exception as exc:
         summary = "FAIL %r" % (exc,)

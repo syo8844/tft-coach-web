@@ -1065,4 +1065,10 @@
   .tb-dot { width: 9px; height: 9px; display: inline-block; clip-path: polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); }
   .tier-postip { margin-top: 7px; padding: 8px 10px; border-radius: 10px; background: var(--card); font-size: 12.5px; line-height: 1.42; color: var(--text); }
   .tier-postip b { font-weight: 800; }
+    /* 레벨별 배치도 칩 (6렙 · 7렙 · 8렙 · 9렙) */
+    .tier-lvl-row { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 2px 8px; }
+    .tier-lvl-chip { min-height: 36px; padding: 0 13px; border: 0; border-radius: 999px; background: var(--card); color: var(--quiet); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; transition: background 140ms ease, color 140ms ease, transform 120ms ease; }
+    .tier-lvl-chip:active { transform: scale(.96); }
+    .tier-lvl-chip.active { background: #2563eb; color: #fff; box-shadow: 0 1px 4px rgb(37 99 235 / .35); }
+    .tier-lvl-chip:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 

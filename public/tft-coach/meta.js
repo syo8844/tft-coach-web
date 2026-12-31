@@ -47,7 +47,59 @@
         { r: 2, c: 0, name: "이블린", role: "sub" },
         { r: 3, c: 4, name: "그브", role: "sub" },
         { r: 3, c: 6, name: "오로라", role: "carry" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 키아나(1열 왼쪽)·이블린(3열 측면) 측면 2명과 그라가스·크산테·케넨·에코 앞라인 4명으로 버티며 키아나 2성을 노립니다.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "carry" },
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 4, name: "크산테", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 5, name: "에코", role: "tank" },
+            { r: 2, c: 0, name: "이블린", role: "sub" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 오로라를 4열 오른쪽에 추가해 캐리를 더하고, 키아나·이블린은 그대로 측면에서 뒷라인을 노립니다.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "carry" },
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 4, name: "크산테", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 5, name: "에코", role: "tank" },
+            { r: 2, c: 0, name: "이블린", role: "sub" },
+            { r: 3, c: 6, name: "오로라", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "키아나(1열 왼쪽)·이블린(3열 측면)으로 뒷라인 진입, 가운데는 비워 적 앞라인을 갈라놓기. 오로라·그브는 4열.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "carry" },
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 4, name: "크산테", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 5, name: "에코", role: "tank" },
+            { r: 2, c: 0, name: "이블린", role: "sub" },
+            { r: 3, c: 4, name: "그브", role: "sub" },
+            { r: 3, c: 6, name: "오로라", role: "carry" },
+          ]
+        },
+        "9": {
+          tip: "9렙엔 아칼리(K/DA)를 오른쪽 측면에 추가해 키아나·이블린과 함께 여러 방향에서 뒷라인을 찌릅니다.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "carry" },
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 4, name: "크산테", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 5, name: "에코", role: "tank" },
+            { r: 2, c: 0, name: "이블린", role: "sub" },
+            { r: 2, c: 6, name: "아칼리", role: "sub" },
+            { r: 3, c: 4, name: "그브", role: "sub" },
+            { r: 3, c: 6, name: "오로라", role: "carry" },
+          ]
+        },
+      }
     },
     {
       tier: "OP", name: "잭스 리롤 (경호대)",
@@ -63,7 +115,59 @@
         { r: 1, c: 5, name: "잭스", role: "carry" },
         { r: 3, c: 0, name: "아칼리", role: "sub" },
         { r: 3, c: 3, name: "아리", role: "carry" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 경호대 4명(그라가스·크산테·레오나·티버)이 1열에서 어그로를 받고, 잭스는 2열 오른쪽 측면에서 합류합니다.",
+          board: [
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 3, name: "레오나", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 1, c: 1, name: "케넨", role: "sub" },
+            { r: 1, c: 5, name: "잭스", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 릴리아를 2열에 붙여 경호대 앞라인을 완성하고, 잭스 2성과 정손·피바 각을 봅니다.",
+          board: [
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 3, name: "레오나", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 1, c: 1, name: "케넨", role: "sub" },
+            { r: 1, c: 4, name: "릴리아", role: "tank" },
+            { r: 1, c: 5, name: "잭스", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "8렙엔 아리를 4열 중앙에 세워 잭스가 버는 동안 광역 딜을 넣고, 아칼리는 9렙에 붙입니다.",
+          board: [
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 3, name: "레오나", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 1, c: 1, name: "케넨", role: "sub" },
+            { r: 1, c: 4, name: "릴리아", role: "tank" },
+            { r: 1, c: 5, name: "잭스", role: "carry" },
+            { r: 3, c: 3, name: "아리", role: "carry" },
+          ]
+        },
+        "9": {
+          tip: "잭스는 2열 오른쪽 측면에서 합류, 앞라인 경호대 6명이 어그로를 받는 사이 캐리. 아리·아칼리는 4열에 분산.",
+          board: [
+            { r: 0, c: 1, name: "그라가스", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 3, name: "레오나", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 1, c: 1, name: "케넨", role: "sub" },
+            { r: 1, c: 4, name: "릴리아", role: "tank" },
+            { r: 1, c: 5, name: "잭스", role: "carry" },
+            { r: 3, c: 0, name: "아칼리", role: "sub" },
+            { r: 3, c: 3, name: "아리", role: "carry" },
+          ]
+        },
+      }
     },
     {
       tier: "OP", name: "카이사 / 드레이븐 리롤",
@@ -78,7 +182,59 @@
         { r: 3, c: 3, name: "카이사", role: "carry" },
         { r: 3, c: 4, name: "베인", role: "sub" },
         { r: 3, c: 6, name: "미포", role: "sub" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 브라움을 1열 중앙 단독으로 두고 일라오이·스웨인·그라가스가 2열을 받치며 드레이븐·카이사 2성을 리롤합니다.",
+          board: [
+            { r: 0, c: 3, name: "브라움", role: "tank" },
+            { r: 1, c: 2, name: "일라오이", role: "tank" },
+            { r: 1, c: 4, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "그라가스", role: "tank" },
+            { r: 3, c: 1, name: "드레이븐", role: "carry" },
+            { r: 3, c: 3, name: "카이사", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 베인을 4열에 추가해 재주꾼 딜을 보태며 3코 리롤을 이어 갑니다.",
+          board: [
+            { r: 0, c: 3, name: "브라움", role: "tank" },
+            { r: 1, c: 2, name: "일라오이", role: "tank" },
+            { r: 1, c: 4, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "그라가스", role: "tank" },
+            { r: 3, c: 1, name: "드레이븐", role: "carry" },
+            { r: 3, c: 3, name: "카이사", role: "carry" },
+            { r: 3, c: 4, name: "베인", role: "sub" },
+          ]
+        },
+        "8": {
+          tip: "브라움은 1열 중앙 단독, 일라오이·스웨인·그라가스가 2열을 받치고 드레이븐·카이사는 4열에 분산(카이사 구인수).",
+          board: [
+            { r: 0, c: 3, name: "브라움", role: "tank" },
+            { r: 1, c: 2, name: "일라오이", role: "tank" },
+            { r: 1, c: 4, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "그라가스", role: "tank" },
+            { r: 3, c: 1, name: "드레이븐", role: "carry" },
+            { r: 3, c: 3, name: "카이사", role: "carry" },
+            { r: 3, c: 4, name: "베인", role: "sub" },
+            { r: 3, c: 6, name: "미포", role: "sub" },
+          ]
+        },
+        "9": {
+          tip: "9렙엔 아칼리(K/DA)를 왼쪽 측면에 넣어 카이사와 함께 K/DA·뒷라인 압박을 더합니다.",
+          board: [
+            { r: 0, c: 3, name: "브라움", role: "tank" },
+            { r: 1, c: 2, name: "일라오이", role: "tank" },
+            { r: 1, c: 4, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "그라가스", role: "tank" },
+            { r: 2, c: 0, name: "아칼리", role: "sub" },
+            { r: 3, c: 1, name: "드레이븐", role: "carry" },
+            { r: 3, c: 3, name: "카이사", role: "carry" },
+            { r: 3, c: 4, name: "베인", role: "sub" },
+            { r: 3, c: 6, name: "미포", role: "sub" },
+          ]
+        },
+      }
     },
     {
       tier: "S", name: "베인 · 그레이브즈",
@@ -95,7 +251,59 @@
         { r: 1, c: 1, name: "나르", role: "sub" },
         { r: 3, c: 0, name: "베인", role: "carry" },
         { r: 3, c: 3, name: "트페", role: "sub" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 그브+자크를 1열 오른쪽에 붙이고 자크 아래 2열을 비워 앞라인을 갈라놓은 뒤, 베인은 4열 왼쪽 구석에서 캐리합니다.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "타릭", role: "tank" },
+            { r: 0, c: 5, name: "자크", role: "tank" },
+            { r: 0, c: 6, name: "그브", role: "carry" },
+            { r: 1, c: 1, name: "나르", role: "sub" },
+            { r: 3, c: 0, name: "베인", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 파이크를 왼쪽 측면에 넣어 뒷라인 진입을 늘리고, 그브·자크 1열 오른쪽과 2열 빈칸은 그대로 유지합니다.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "타릭", role: "tank" },
+            { r: 0, c: 5, name: "자크", role: "tank" },
+            { r: 0, c: 6, name: "그브", role: "carry" },
+            { r: 1, c: 0, name: "파이크", role: "sub" },
+            { r: 1, c: 1, name: "나르", role: "sub" },
+            { r: 3, c: 0, name: "베인", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "8렙엔 요릭을 1열에 추가해 그브 앞을 단단히 받치고, 트페 합류 전까지 버팁니다.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "타릭", role: "tank" },
+            { r: 0, c: 3, name: "요릭", role: "tank" },
+            { r: 0, c: 5, name: "자크", role: "tank" },
+            { r: 0, c: 6, name: "그브", role: "carry" },
+            { r: 1, c: 0, name: "파이크", role: "sub" },
+            { r: 1, c: 1, name: "나르", role: "sub" },
+            { r: 3, c: 0, name: "베인", role: "carry" },
+          ]
+        },
+        "9": {
+          tip: "그브+자크는 1열 오른쪽에 붙이고 자크 아래 2열은 비워 적 앞라인을 갈라놓기. 베인은 4열 왼쪽 구석, 파이크는 측면.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "타릭", role: "tank" },
+            { r: 0, c: 3, name: "요릭", role: "tank" },
+            { r: 0, c: 5, name: "자크", role: "tank" },
+            { r: 0, c: 6, name: "그브", role: "carry" },
+            { r: 1, c: 0, name: "파이크", role: "sub" },
+            { r: 1, c: 1, name: "나르", role: "sub" },
+            { r: 3, c: 0, name: "베인", role: "carry" },
+            { r: 3, c: 3, name: "트페", role: "sub" },
+          ]
+        },
+      }
     },
     {
       tier: "S", name: "아이오닉 징크스",
@@ -112,7 +320,59 @@
         { r: 2, c: 0, name: "엘리스", role: "sub" },
         { r: 3, c: 3, name: "오로라", role: "carry" },
         { r: 3, c: 5, name: "징크스", role: "carry" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 그웬을 1열 오른쪽 끝(옆 칸 비움)에 두고 징크스·오로라를 4열에 깔아 아이오닉 코어를 먼저 맞춥니다.",
+          board: [
+            { r: 0, c: 1, name: "레오나", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 0, c: 6, name: "그웬", role: "sub" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 5, name: "징크스", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 애니를 2열에 추가해 앞라인을 보강하며 7아이오닉 보상을 기다립니다.",
+          board: [
+            { r: 0, c: 1, name: "레오나", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 0, c: 6, name: "그웬", role: "sub" },
+            { r: 1, c: 1, name: "애니", role: "tank" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 5, name: "징크스", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "8렙엔 쉬바나를 1열 가운데에 넣어 그웬 옆 칸을 비운 채 앞라인을 최대로 받칩니다.",
+          board: [
+            { r: 0, c: 1, name: "레오나", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 3, name: "쉬바나", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 0, c: 6, name: "그웬", role: "sub" },
+            { r: 1, c: 1, name: "애니", role: "tank" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 5, name: "징크스", role: "carry" },
+          ]
+        },
+        "9": {
+          tip: "그웬은 1열 오른쪽 끝(옆에 탱커 세우지 않기), 징크스·오로라는 4열, 엘리스는 3열에서 상대 딜러 CC.",
+          board: [
+            { r: 0, c: 1, name: "레오나", role: "tank" },
+            { r: 0, c: 2, name: "크산테", role: "tank" },
+            { r: 0, c: 3, name: "쉬바나", role: "tank" },
+            { r: 0, c: 4, name: "티버", role: "tank" },
+            { r: 0, c: 6, name: "그웬", role: "sub" },
+            { r: 1, c: 1, name: "애니", role: "tank" },
+            { r: 2, c: 0, name: "엘리스", role: "sub" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 5, name: "징크스", role: "carry" },
+          ]
+        },
+      }
     },
     {
       tier: "S", name: "케일 (신속타격대·AP)",
@@ -128,7 +388,59 @@
         { r: 3, c: 0, name: "징크스", role: "sub" },
         { r: 3, c: 3, name: "바드", role: "sub" },
         { r: 3, c: 6, name: "케일", role: "carry" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 올라프·요릭·갈리오·스웨인 앞라인 4명을 깔고 케일·바드를 4열에 세워 AP 캐리를 준비합니다.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "요릭", role: "tank" },
+            { r: 0, c: 3, name: "갈리오", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 3, c: 3, name: "바드", role: "sub" },
+            { r: 3, c: 6, name: "케일", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 징크스를 4열 왼쪽에 붙여 케일과 함께 신속타격대 딜을 나눕니다.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "요릭", role: "tank" },
+            { r: 0, c: 3, name: "갈리오", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 3, c: 0, name: "징크스", role: "sub" },
+            { r: 3, c: 3, name: "바드", role: "sub" },
+            { r: 3, c: 6, name: "케일", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "8렙엔 로크를 2열 왼쪽 측면에 넣어 신속타격대 합류를 더하고 케일 2성을 노립니다.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "요릭", role: "tank" },
+            { r: 0, c: 3, name: "갈리오", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 1, c: 0, name: "로크", role: "sub" },
+            { r: 3, c: 0, name: "징크스", role: "sub" },
+            { r: 3, c: 3, name: "바드", role: "sub" },
+            { r: 3, c: 6, name: "케일", role: "carry" },
+          ]
+        },
+        "9": {
+          tip: "케일은 4열 오른쪽 구석에서 AP 딜, 바드는 대각선 관통 자리, 스미치는 2열 측면에서 합류.",
+          board: [
+            { r: 0, c: 1, name: "올라프", role: "tank" },
+            { r: 0, c: 2, name: "요릭", role: "tank" },
+            { r: 0, c: 3, name: "갈리오", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 1, c: 0, name: "로크", role: "sub" },
+            { r: 1, c: 5, name: "스미치", role: "carry" },
+            { r: 3, c: 0, name: "징크스", role: "sub" },
+            { r: 3, c: 3, name: "바드", role: "sub" },
+            { r: 3, c: 6, name: "케일", role: "carry" },
+          ]
+        },
+      }
     },
     {
       tier: "S", name: "알리스타 · 오로라",
@@ -143,7 +455,59 @@
         { r: 3, c: 1, name: "바드", role: "sub" },
         { r: 3, c: 3, name: "오로라", role: "carry" },
         { r: 3, c: 5, name: "멜", role: "sub" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 알리스타를 1열 중앙에 세워 광역 띄우기를 준비하고, 오로라를 4열 정중앙에 고정합니다.",
+          board: [
+            { r: 0, c: 2, name: "스웨인", role: "tank" },
+            { r: 0, c: 3, name: "알리스타", role: "tank" },
+            { r: 0, c: 4, name: "갈리오", role: "tank" },
+            { r: 1, c: 1, name: "로크", role: "sub" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 5, name: "멜", role: "sub" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 바드를 4열 왼쪽에 넣어 오로라·멜과 함께 뒤에서 딜을 보탭니다.",
+          board: [
+            { r: 0, c: 2, name: "스웨인", role: "tank" },
+            { r: 0, c: 3, name: "알리스타", role: "tank" },
+            { r: 0, c: 4, name: "갈리오", role: "tank" },
+            { r: 1, c: 1, name: "로크", role: "sub" },
+            { r: 3, c: 1, name: "바드", role: "sub" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 5, name: "멜", role: "sub" },
+          ]
+        },
+        "8": {
+          tip: "알리스타 1열 중앙에서 광역 띄우기, 로크·파이크는 측면, 오로라는 4열 정중앙·멜은 반대 코너.",
+          board: [
+            { r: 0, c: 2, name: "스웨인", role: "tank" },
+            { r: 0, c: 3, name: "알리스타", role: "tank" },
+            { r: 0, c: 4, name: "갈리오", role: "tank" },
+            { r: 1, c: 1, name: "로크", role: "sub" },
+            { r: 1, c: 6, name: "파이크", role: "sub" },
+            { r: 3, c: 1, name: "바드", role: "sub" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 5, name: "멜", role: "sub" },
+          ]
+        },
+        "9": {
+          tip: "9렙엔 유미를 오로라 옆에 붙여 보호하며 연패 탈출 후 1등 파워를 노립니다.",
+          board: [
+            { r: 0, c: 2, name: "스웨인", role: "tank" },
+            { r: 0, c: 3, name: "알리스타", role: "tank" },
+            { r: 0, c: 4, name: "갈리오", role: "tank" },
+            { r: 1, c: 1, name: "로크", role: "sub" },
+            { r: 1, c: 6, name: "파이크", role: "sub" },
+            { r: 3, c: 1, name: "바드", role: "sub" },
+            { r: 3, c: 3, name: "오로라", role: "carry" },
+            { r: 3, c: 4, name: "유미", role: "sup" },
+            { r: 3, c: 5, name: "멜", role: "sub" },
+          ]
+        },
+      }
     },
     {
       tier: "A", name: "세나 / 말자하 3코 리롤",
@@ -158,7 +522,59 @@
         { r: 1, c: 6, name: "에코", role: "tank" },
         { r: 3, c: 0, name: "세나", role: "carry" },
         { r: 3, c: 6, name: "야스오", role: "sub" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 아무무를 1열 중앙 단독으로 두고, 세나는 4열 왼쪽 코너·키아나는 왼쪽 측면에서 뒷라인을 노립니다.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "sub" },
+            { r: 0, c: 3, name: "아무무", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 1, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "갈리오", role: "tank" },
+            { r: 3, c: 0, name: "세나", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 에코를 2열 오른쪽에 넣어 앞라인을 늘리고 세나·아무무 3성 리롤을 시작합니다.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "sub" },
+            { r: 0, c: 3, name: "아무무", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 1, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "갈리오", role: "tank" },
+            { r: 1, c: 6, name: "에코", role: "tank" },
+            { r: 3, c: 0, name: "세나", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "아무무는 1열 중앙 단독(고유 패시브), 세나는 4열 왼쪽 코너, 키아나·야스오는 측면 진입.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "sub" },
+            { r: 0, c: 3, name: "아무무", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 1, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "갈리오", role: "tank" },
+            { r: 1, c: 6, name: "에코", role: "tank" },
+            { r: 3, c: 0, name: "세나", role: "carry" },
+            { r: 3, c: 6, name: "야스오", role: "sub" },
+          ]
+        },
+        "9": {
+          tip: "9렙엔 아칼리(True Damage)를 오른쪽 측면에 추가해 세나·야스오와 함께 뒷라인을 정리합니다.",
+          board: [
+            { r: 0, c: 0, name: "키아나", role: "sub" },
+            { r: 0, c: 3, name: "아무무", role: "tank" },
+            { r: 0, c: 5, name: "케넨", role: "tank" },
+            { r: 1, c: 1, name: "스웨인", role: "tank" },
+            { r: 1, c: 5, name: "갈리오", role: "tank" },
+            { r: 1, c: 6, name: "에코", role: "tank" },
+            { r: 2, c: 6, name: "아칼리", role: "sub" },
+            { r: 3, c: 0, name: "세나", role: "carry" },
+            { r: 3, c: 6, name: "야스오", role: "sub" },
+          ]
+        },
+      }
     },
     {
       tier: "A", name: "자야 (고풍)",
@@ -174,7 +590,59 @@
         { r: 3, c: 3, name: "알룬", role: "sup" },
         { r: 3, c: 4, name: "잔나", role: "sup" },
         { r: 3, c: 6, name: "자야", role: "carry" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 크산테·레오나·오공 앞라인과 리 신 2열 측면 합류, 자야는 4열 오른쪽 구석에서 잔나와 붙어 캐리합니다.",
+          board: [
+            { r: 0, c: 1, name: "크산테", role: "tank" },
+            { r: 0, c: 2, name: "레오나", role: "tank" },
+            { r: 0, c: 4, name: "오공", role: "tank" },
+            { r: 1, c: 5, name: "리 신", role: "carry" },
+            { r: 3, c: 4, name: "잔나", role: "sup" },
+            { r: 3, c: 6, name: "자야", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 알룬을 잔나 옆에 붙여 자야를 이중으로 보호하며 쇼진 각을 봅니다.",
+          board: [
+            { r: 0, c: 1, name: "크산테", role: "tank" },
+            { r: 0, c: 2, name: "레오나", role: "tank" },
+            { r: 0, c: 4, name: "오공", role: "tank" },
+            { r: 1, c: 5, name: "리 신", role: "carry" },
+            { r: 3, c: 3, name: "알룬", role: "sup" },
+            { r: 3, c: 4, name: "잔나", role: "sup" },
+            { r: 3, c: 6, name: "자야", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "8렙엔 문도를 1열 중앙에 세워 고풍 앞라인을 완성하고 자야 2성을 노립니다.",
+          board: [
+            { r: 0, c: 1, name: "크산테", role: "tank" },
+            { r: 0, c: 2, name: "레오나", role: "tank" },
+            { r: 0, c: 3, name: "문도", role: "tank" },
+            { r: 0, c: 4, name: "오공", role: "tank" },
+            { r: 1, c: 5, name: "리 신", role: "carry" },
+            { r: 3, c: 3, name: "알룬", role: "sup" },
+            { r: 3, c: 4, name: "잔나", role: "sup" },
+            { r: 3, c: 6, name: "자야", role: "carry" },
+          ]
+        },
+        "9": {
+          tip: "자야는 4열 오른쪽 구석 프리딜, 잔나·알룬을 옆에 붙여 보호하고 리 신은 2열 측면에서 합류.",
+          board: [
+            { r: 0, c: 1, name: "크산테", role: "tank" },
+            { r: 0, c: 2, name: "레오나", role: "tank" },
+            { r: 0, c: 3, name: "문도", role: "tank" },
+            { r: 0, c: 4, name: "오공", role: "tank" },
+            { r: 1, c: 5, name: "리 신", role: "carry" },
+            { r: 3, c: 1, name: "미포", role: "sub" },
+            { r: 3, c: 3, name: "알룬", role: "sup" },
+            { r: 3, c: 4, name: "잔나", role: "sup" },
+            { r: 3, c: 6, name: "자야", role: "carry" },
+          ]
+        },
+      }
     },
     {
       tier: "A", name: "아리 · 유미",
@@ -189,7 +657,59 @@
         { r: 3, c: 0, name: "아리", role: "carry" },
         { r: 3, c: 1, name: "유미", role: "sup" },
         { r: 3, c: 5, name: "루시안", role: "sub" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 일라오이·가렌·레오나·크산테 4탱커를 1열에 깔고 아리·유미를 4열 왼쪽에 붙입니다.",
+          board: [
+            { r: 0, c: 1, name: "일라오이", role: "tank" },
+            { r: 0, c: 2, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "레오나", role: "tank" },
+            { r: 0, c: 5, name: "크산테", role: "tank" },
+            { r: 3, c: 0, name: "아리", role: "carry" },
+            { r: 3, c: 1, name: "유미", role: "sup" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 갈리오를 2열 중앙에 넣어 앞라인을 두껍게 하고 아리 2성을 노립니다.",
+          board: [
+            { r: 0, c: 1, name: "일라오이", role: "tank" },
+            { r: 0, c: 2, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "레오나", role: "tank" },
+            { r: 0, c: 5, name: "크산테", role: "tank" },
+            { r: 1, c: 3, name: "갈리오", role: "tank" },
+            { r: 3, c: 0, name: "아리", role: "carry" },
+            { r: 3, c: 1, name: "유미", role: "sup" },
+          ]
+        },
+        "8": {
+          tip: "가렌·레오나·일라오이 1열, 아리·유미는 4열 왼쪽에서 붙어 캐리, 루시안은 반대편에서 광역 딜.",
+          board: [
+            { r: 0, c: 1, name: "일라오이", role: "tank" },
+            { r: 0, c: 2, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "레오나", role: "tank" },
+            { r: 0, c: 5, name: "크산테", role: "tank" },
+            { r: 1, c: 3, name: "갈리오", role: "tank" },
+            { r: 3, c: 0, name: "아리", role: "carry" },
+            { r: 3, c: 1, name: "유미", role: "sup" },
+            { r: 3, c: 5, name: "루시안", role: "sub" },
+          ]
+        },
+        "9": {
+          tip: "9렙엔 라칸을 아리·유미 옆에 붙여 라칸 해금 시 1등 파워 급상승을 노립니다.",
+          board: [
+            { r: 0, c: 1, name: "일라오이", role: "tank" },
+            { r: 0, c: 2, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "레오나", role: "tank" },
+            { r: 0, c: 5, name: "크산테", role: "tank" },
+            { r: 1, c: 3, name: "갈리오", role: "tank" },
+            { r: 3, c: 0, name: "아리", role: "carry" },
+            { r: 3, c: 1, name: "유미", role: "sup" },
+            { r: 3, c: 2, name: "라칸", role: "sup" },
+            { r: 3, c: 5, name: "루시안", role: "sub" },
+          ]
+        },
+      }
     },
     {
       tier: "X", name: "애쉬 리롤 / 포획당한 악어",
@@ -203,7 +723,59 @@
         { r: 1, c: 5, name: "타릭", role: "tank" },
         { r: 3, c: 0, name: "애쉬", role: "carry" },
         { r: 3, c: 6, name: "바드", role: "sub" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 크산테를 1열 중앙 단독으로 두고 레넥톤을 2열에서 합류시켜 애쉬·바드를 양쪽 4열 코너에 세웁니다.",
+          board: [
+            { r: 0, c: 3, name: "크산테", role: "tank" },
+            { r: 1, c: 1, name: "갈리오", role: "tank" },
+            { r: 1, c: 2, name: "레넥톤", role: "carry" },
+            { r: 1, c: 4, name: "잭스", role: "tank" },
+            { r: 3, c: 0, name: "애쉬", role: "carry" },
+            { r: 3, c: 6, name: "바드", role: "sub" },
+          ]
+        },
+        "7": {
+          tip: "크산테를 1열 중앙에 단독 배치해 어그로를 받고 레넥톤은 2열에서 합류, 애쉬·바드는 양쪽 4열 코너.",
+          board: [
+            { r: 0, c: 3, name: "크산테", role: "tank" },
+            { r: 1, c: 1, name: "갈리오", role: "tank" },
+            { r: 1, c: 2, name: "레넥톤", role: "carry" },
+            { r: 1, c: 4, name: "잭스", role: "tank" },
+            { r: 1, c: 5, name: "타릭", role: "tank" },
+            { r: 3, c: 0, name: "애쉬", role: "carry" },
+            { r: 3, c: 6, name: "바드", role: "sub" },
+          ]
+        },
+        "8": {
+          tip: "8렙엔 케넨을 2열 왼쪽에 넣어 경호대·True Damage 시너지와 앞라인 CC를 보탭니다.",
+          board: [
+            { r: 0, c: 3, name: "크산테", role: "tank" },
+            { r: 1, c: 0, name: "케넨", role: "tank" },
+            { r: 1, c: 1, name: "갈리오", role: "tank" },
+            { r: 1, c: 2, name: "레넥톤", role: "carry" },
+            { r: 1, c: 4, name: "잭스", role: "tank" },
+            { r: 1, c: 5, name: "타릭", role: "tank" },
+            { r: 3, c: 0, name: "애쉬", role: "carry" },
+            { r: 3, c: 6, name: "바드", role: "sub" },
+          ]
+        },
+        "9": {
+          tip: "9렙엔 바이를 1열 오른쪽에 추가해 잭스와 EDM·전쟁기계 시너지를 완성합니다.",
+          board: [
+            { r: 0, c: 3, name: "크산테", role: "tank" },
+            { r: 0, c: 5, name: "바이", role: "tank" },
+            { r: 1, c: 0, name: "케넨", role: "tank" },
+            { r: 1, c: 1, name: "갈리오", role: "tank" },
+            { r: 1, c: 2, name: "레넥톤", role: "carry" },
+            { r: 1, c: 4, name: "잭스", role: "tank" },
+            { r: 1, c: 5, name: "타릭", role: "tank" },
+            { r: 3, c: 0, name: "애쉬", role: "carry" },
+            { r: 3, c: 6, name: "바드", role: "sub" },
+          ]
+        },
+      }
     },
     {
       tier: "X", name: "하이퍼팝 / 엘리스 영증",
@@ -218,10 +790,61 @@
         { r: 3, c: 3, name: "세라핀", role: "carry" },
         { r: 3, c: 5, name: "트리", role: "sub" },
         { r: 3, c: 6, name: "티모", role: "carry" },
-      ]
+      ],
+      levels: {
+        "6": {
+          tip: "6렙엔 코부코·가렌·스웨인을 1열에 세우고 직스·룰루·세라핀을 4열에 나란히 깔아 하이퍼팝 코어를 맞춥니다.",
+          board: [
+            { r: 0, c: 2, name: "코부코", role: "tank" },
+            { r: 0, c: 3, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 3, c: 0, name: "직스", role: "carry" },
+            { r: 3, c: 2, name: "룰루", role: "sub" },
+            { r: 3, c: 3, name: "세라핀", role: "carry" },
+          ]
+        },
+        "7": {
+          tip: "7렙엔 티모를 4열 오른쪽 구석에 넣어 하이퍼팝 상징이 있으면 화력을 확 늘립니다.",
+          board: [
+            { r: 0, c: 2, name: "코부코", role: "tank" },
+            { r: 0, c: 3, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 3, c: 0, name: "직스", role: "carry" },
+            { r: 3, c: 2, name: "룰루", role: "sub" },
+            { r: 3, c: 3, name: "세라핀", role: "carry" },
+            { r: 3, c: 6, name: "티모", role: "carry" },
+          ]
+        },
+        "8": {
+          tip: "코부코·가렌·스웨인 1열, 직스·세라핀·티모 3AP 캐리를 4열에 나란히, 룰루·트리 옆 보조.",
+          board: [
+            { r: 0, c: 2, name: "코부코", role: "tank" },
+            { r: 0, c: 3, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 3, c: 0, name: "직스", role: "carry" },
+            { r: 3, c: 2, name: "룰루", role: "sub" },
+            { r: 3, c: 3, name: "세라핀", role: "carry" },
+            { r: 3, c: 5, name: "트리", role: "sub" },
+            { r: 3, c: 6, name: "티모", role: "carry" },
+          ]
+        },
+        "9": {
+          tip: "9렙엔 애니를 2열 중앙에 넣어 앞라인과 전쟁기계 시너지를 보강합니다.",
+          board: [
+            { r: 0, c: 2, name: "코부코", role: "tank" },
+            { r: 0, c: 3, name: "가렌", role: "tank" },
+            { r: 0, c: 4, name: "스웨인", role: "tank" },
+            { r: 1, c: 3, name: "애니", role: "tank" },
+            { r: 3, c: 0, name: "직스", role: "carry" },
+            { r: 3, c: 2, name: "룰루", role: "sub" },
+            { r: 3, c: 3, name: "세라핀", role: "carry" },
+            { r: 3, c: 5, name: "트리", role: "sub" },
+            { r: 3, c: 6, name: "티모", role: "carry" },
+          ]
+        },
+      }
     },
   ];
-
   const META_TIPS = [
     { t: "그레이브즈 배치", d: "1열 오른쪽에 그브+자크 붙이고, 자크 바로 아래 2열은 비워야 적 앞라인이 갈라짐." },
     { t: "그웬 배치", d: "평타 어그로 안 끌림 → 항상 1열 오른쪽 끝! 잭스 상대 시 옆 탱커 빼기." },
@@ -252,6 +875,7 @@
   let smeechSearch = "";
   let metaFilter = "ALL";
   let openTierIdx = null;
+  const openTierLevels = {};
   const ROLE_LABEL = { tank: "탱커", carry: "메인캐리", sub: "서브딜", sup: "서포터" };
 
   try {
@@ -293,8 +917,30 @@
     return { active, almost, map };
   }
 
-  function tierBoardHtml(r, idx) {
-    const board = Array.isArray(r.board) ? r.board : [];
+  function tierLevelKeys(r) {
+    const lv = (r && r.levels && typeof r.levels === "object") ? r.levels : {};
+    return Object.keys(lv)
+      .filter((k) => lv[k] && Array.isArray(lv[k].board) && lv[k].board.length)
+      .sort((a, b) => Number(a) - Number(b));
+  }
+
+  function defaultTierLevel(r) {
+    const keys = tierLevelKeys(r);
+    if (!keys.length) return null;
+    const n = String((r.board || []).length);
+    return keys.includes(n) ? n : keys[keys.length - 1];
+  }
+
+  function tierLevelData(r, levelKey) {
+    const lv = r && r.levels ? r.levels[levelKey] : null;
+    if (lv && Array.isArray(lv.board) && lv.board.length) {
+      return { board: lv.board, tip: lv.tip || r.posTip || "" };
+    }
+    return { board: Array.isArray(r.board) ? r.board : [], tip: r.posTip || "" };
+  }
+
+  function tierLevelBodyHtml(r, idx, levelKey) {
+    const { board, tip } = tierLevelData(r, levelKey);
     if (!board.length) return "";
     const unitAt = {};
     board.forEach((u) => { unitAt[u.r + "," + u.c] = u; });
@@ -316,18 +962,31 @@
       }
       rowsHtml += `<div class="tb-row${row % 2 === 1 ? " tb-row-odd" : ""}">${cells}</div>`;
     }
+    const lvlLabel = levelKey ? `${levelKey}렙` : "최종";
+    return `<div class="tier-board-head"><span>4×7 배치도 · ${lvlLabel} (${board.length}기물)</span><span class="tier-board-sub">위가 1열 · 상대 진영</span></div>
+      <div class="tier-board" role="img" aria-label="${r.name} ${lvlLabel} 배치도">${rowsHtml}</div>
+      <div class="tier-legend">
+        <span><i class="tb-dot tb-tank"></i>탱커</span>
+        <span><i class="tb-dot tb-carry"></i>메인캐리</span>
+        <span><i class="tb-dot tb-sub"></i>서브딜</span>
+        <span><i class="tb-dot tb-sup"></i>서포터</span>
+      </div>
+      ${tip ? `<div class="tier-postip"><b>배치 핵심</b> · ${tip}</div>` : ""}`;
+  }
+
+  function tierBoardHtml(r, idx) {
+    const keys = tierLevelKeys(r);
+    const levelKey = (openTierLevels[idx] && keys.includes(openTierLevels[idx]))
+      ? openTierLevels[idx] : defaultTierLevel(r);
+    if (!keys.length && !(Array.isArray(r.board) && r.board.length)) return "";
+    const chips = keys.length
+      ? `<div class="tier-lvl-row" role="tablist" aria-label="${r.name} 레벨별 배치도">${keys.map((k) => `<button class="tier-lvl-chip${k === levelKey ? " active" : ""}" type="button" role="tab" aria-selected="${k === levelKey ? "true" : "false"}" data-lvl="${k}" title="${k}렙 배치도 보기">${k}렙</button>`).join("")}</div>`
+      : "";
     return `<div class="tier-board-wrap" id="tierBoard-${idx}">
       <div class="tier-board-inner">
         <div class="tier-board-body">
-          <div class="tier-board-head"><span>4×7 배치도</span><span class="tier-board-sub">위가 1열 · 상대 진영</span></div>
-          <div class="tier-board" role="img" aria-label="${r.name} 배치도">${rowsHtml}</div>
-          <div class="tier-legend">
-            <span><i class="tb-dot tb-tank"></i>탱커</span>
-            <span><i class="tb-dot tb-carry"></i>메인캐리</span>
-            <span><i class="tb-dot tb-sub"></i>서브딜</span>
-            <span><i class="tb-dot tb-sup"></i>서포터</span>
-          </div>
-          ${r.posTip ? `<div class="tier-postip"><b>배치 핵심</b> · ${r.posTip}</div>` : ""}
+          ${chips}
+          <div class="tier-level-body" id="tierLevelBody-${idx}">${tierLevelBodyHtml(r, idx, levelKey)}</div>
         </div>
       </div>
     </div>`;
@@ -370,6 +1029,28 @@
           if (cue) cue.textContent = on ? "배치도 ▲" : "배치도 ▼";
         });
         openTierIdx = willOpen ? idx : null;
+      });
+    });
+
+    // 레벨 칩(6렙/7렙/8렙/9렙) — 카드 토글과 분리해 배치도만 즉시 전환
+    listEl.querySelectorAll(".tier-lvl-chip").forEach((chip) => {
+      chip.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const card = chip.closest(".tier-card");
+        if (!card) return;
+        const idx = Number(card.dataset.tierIdx);
+        const r = META_TIERS[idx];
+        const lvl = chip.dataset.lvl;
+        if (!r || !tierLevelKeys(r).includes(lvl)) return;
+        openTierLevels[idx] = lvl;
+        card.querySelectorAll(".tier-lvl-chip").forEach((c) => {
+          const on = c.dataset.lvl === lvl;
+          c.classList.toggle("active", on);
+          c.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        const body = card.querySelector(".tier-level-body");
+        if (body) body.innerHTML = tierLevelBodyHtml(r, idx, lvl);
       });
     });
 
