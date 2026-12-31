@@ -35,7 +35,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 APP_NAME = "TFT Coach Overlay"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 PATCH = "19.2b"
 LIVE_URL = "https://127.0.0.1:2999/liveclientdata/allgamedata"
 POLL_INTERVAL = 2.0
