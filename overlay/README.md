@@ -77,10 +77,14 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 ### 1) 실시간 · 스미치
 - **게임 연결 상태 카드**
   - **Riot Live Client Data(1차)**: `https://127.0.0.1:2999/liveclientdata/allgamedata`를 2초마다 자동 확인. 연결되면 게임 시간·레벨·골드·챔피언·모드를 표시합니다.
-  - **LCU lockfile 보조 감지(2차)**: 2999가 응답하지 않아도 Windows에 `LeagueClientUx.exe`가 떠 있으면 대표 경로(`C:\Riot Games\League of Legends\lockfile`, `D:\Riot Games\League of Legends\lockfile`, `C:\Program Files\Riot Games\...` 등)의 `lockfile`을 읽어 `127.0.0.1:<port>`의 `/lol-gameflow/v1/gameflow-phase`·`/lol-gameflow/v1/session`만 **읽기 전용**으로 조회해 **로비/매칭/준비 확인/챔피언 선택/게임 진행 중** 상태와 TFT 큐(`TFT 랭크` 등)를 감지합니다. 설치 경로가 다르면 환경변수 `TFT_COACH_LCU_LOCKFILE`에 lockfile 전체 경로를 지정하세요.
+  - **LCU lockfile 보조 감지(2차)**: 2999가 응답하지 않아도 Windows에 `LeagueClientUx.exe`가 떠 있으면 대표 경로(`C:\Riot Games\League of Legends\lockfile`, `C~Z` 드라이브의 `Riot Games` · `Program Files` · `Program Files (x86)` 경로 등 72개)의 `lockfile`을 읽어 `127.0.0.1:<port>`의 `/lol-gameflow/v1/gameflow-phase`·`/lol-gameflow/v1/session`만 **읽기 전용**으로 조회해 **로비/매칭/준비 확인/챔피언 선택/게임 진행 중** 상태와 TFT 큐(`TFT 랭크` 등)를 감지합니다. 고정 경로 외에도 **`RiotClientInstalls.json`**(ProgramData + C~Z)과 실행 중인 **`LeagueClientUx.exe`/`LeagueClient.exe`의 `ExecutablePath`·`CommandLine`(`--install-directory`)** 에서 설치 폴더를 자동 추출합니다. 설치 경로가 다르면 환경변수 `TFT_COACH_LCU_LOCKFILE` · `TFT_COACH_RIOT_INSTALLS`로 지정할 수도 있습니다.
+  - **진단 표시**: lockfile·RiotClientInstalls.json 접근 중 `PermissionError` 같은 읽기 권한 오류나 프로세스 조회 실패는 삼키지 않고 상태 카드 아래 **`lockfile 진단: ...`** 줄로 그대로 표시합니다.
   - 2999와 LCU가 모두 감지되면 **2999 게임 데이터를 우선 표시**하고 LCU 큐 이름을 합쳐 보여줍니다. 2999가 비어 있으면 **`롤 클라이언트 연결됨 · 게임 진행 중(TFT)`** 처럼 LCU 상태만 솔직하게 표시합니다.
   - 둘 다 없으면 **`게임 대기 중`**과 함께 마지막 원인을 한 줄로 표시합니다: `2999: 2999 응답 없음 (게임 미실행·포트 닫힘)`, `2999: HTTP 404 — TFT는 Live Client API 미지원`, `2999: SSL/연결 오류`, `2999 응답 시간 초과`, `롤 클라이언트 감지 안 됨 (lockfile 미발견)` 등.
   - ⚠️ **정직한 한계**: TFT(롤토체스)에서는 2999 Live Client Data API가 404·빈 응답이거나 보드·상점 정보를 제공하지 않는 경우가 많습니다. LCU 보조 감지로 **TFT 실행/진행 여부**는 확실히 감지되지만, **상점·보드 기물·골드의 실시간 자동 인식은 라이엇 정책상 이 읽기 전용 오버레이가 할 수 없는 범위**입니다. 아래의 스미치 계산기는 기물을 직접 눌러 추가하는 방식으로 그 한계를 보완합니다.
+- **경제 트래커 (라운드별 이자/레벨업/리롤 가이드)**
+  - 게임 중이면 현재 **골드·레벨 기준 이자와 다음 이자까지 남은 골드, 리롤 타이밍 힌트**를 한 줄로 표시합니다(예: `현재 46G → 이자 +4G (다음 이자까지 4G) · 50G까지 4G 남음 (4G 이자 유지) · 7렙: 4-1 전후 리롤 구간`).
+  - 고정 치트시트: 10G 이자·50G 최대 +5G · 연승/연패 골드 · 레벨업 비용(4→5렙 10G … 9→10렙 84G) · 6/7/8/9렙 리롤 타이밍 · 라운드별 가이드(2-1~2-3 → 5-1~).
 - **데모 버튼 / 지금 새로고침**: 게임 없이 데모 화면 확인, 즉시 재폴링.
 - **스미치 9시너지 간이 계산기**
   - 내 보드 기물을 눌러 **최대 9명**까지 추가(칩 클릭 시 제거, 검색창으로 기물 찾기).
@@ -89,7 +93,8 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
   - `예시 보드` 버튼: 스미치 9시너지 예시(케넨·니코·세트·애니·루시안·에코·갈리오·세나·멜) / `초기화` 버튼.
 
 ### 2) 메타 19.2b
-- **전체 / OP / S / A / 함정** 필터.
+- **전체 / OP / S / A / B / 주의** 필터 · **★ 즐겨찾기만 보기** · **★ 즐겨찾기 덱 핀 고정**.
+- 각 카드 오른쪽 **☆/★ 버튼**으로 자주 쓰는 덱을 즐겨찾기하면 `~/.tft_coach_overlay_settings.json`의 `fav_decks`에 저장되고, 메타 탭 맨 위 **`★ 즐겨찾기 덱 N개`** 칩으로 검색·필터를 초기화하고 그 덱을 바로 펼쳐 볼 수 있습니다.
 - 19.2b 메타 티어 **28덱** — OP 2 · S 6 · A 7 · B 9 · 주의 4 (키아나·전쟁기계 애쉬·드레이븐/카이사·펜타킬 케일·나서스 리롤·잭스·신속타격대 케일·학살자 비에고·신동 말자하·클래식 진·재즈 징크스·아이오닉 징크스·펜타킬 모데카이저·True Damage 아칼리·전쟁기계 베인·경호대 아리·비치 팝 탈리야/그브·안무가 아리·하이퍼팝 세라핀·하트스틸 아펠리오스·알리스타/오로라·전쟁기계 유미·고풍 자야·True Damage 세나·아이오닉 엘리스·안전 요원 레넥톤·프론트맨 레나타/레넥톤·K/DA 아리).
 - 각 카드에 **평균 등수 · 순방% · 승률% · 스타일/기본 레벨 · 픽률/판수** 지표를 표시하고, **한 줄 검색창**(덱·챔피언·시너지)과 **`전체`·`OP`·`S`·`A`·`B`·`주의`** 필터를 제공합니다.
 - 카드를 클릭하면 **4×7 육각형 배치도 + 역할 범례 + 배치 핵심**이 펼쳐지고, **`6렙`·`7렙`·`8렙`·`9렙`** 칩으로 레벨별 배치도·한 줄 팁을 즉시 전환합니다(28덱 × 4레벨 = 112개 보드 · 각 레벨 기물 수 == 레벨 숫자).
@@ -102,6 +107,7 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 - `초기화` 버튼 · 전체 **슬램 티어표 36종** 수록.
 
 ### 4) 삼신기 · 경고
+- **📷 화면 OCR 스캔 (증강체 매칭)**: 버튼을 누르면 현재 화면을 캡처해 **Windows 내장 `Windows.Media.Ocr`**(PowerShell 브리지 · 추가 pip 패키지 없음)로 글자를 읽고, exe에 번들된 **증강체 359개**(`tft_data.json` `AUGMENTS`)와 퍼지 매칭해 **티어·등급·효과·꿀팁**을 보여 줍니다. OCR 결과가 없거나 매칭이 안 되면 읽은 글자와 함께 솔직한 안내를 표시하고, **macOS/Linux에서는 지원되지 않는다는 안내만 표시**(크래시 없음)합니다.
 - 검색창으로 챔피언·템·키워드 검색 (예: `스미치`, `구인수`, `쇼진`).
 - `tft_data.json`의 **CHAMP_TIPS 29종** 전체:
   - 🟩 **삼신기** (초록) — 추천 템 조합
@@ -116,10 +122,10 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 - **LCU lockfile 비밀번호 보호**: `lockfile`의 비밀번호는 **메모리 안 HTTP Basic 헤더에만** 사용하며 화면·로그·파일·네트워크로 출력/저장/전송하지 않습니다. 잠금 파일 내용은 외부로 나가지 않습니다.
 - **인증서 무시는 로컬 API용으로만**: 라이엇 로컬 API가 자체 서명(self-signed) 인증서를 쓰기 때문에, `overlay.py`는 SSL 인증서 검증을 끈 컨텍스트를 **로컬 주소 요청에만** 사용합니다.
 - **업데이트 확인 1회(공개 API 읽기)**: 실행 후 약 1.5초 뒤 **`https://api.github.com/repos/syo8844/tft-coach-web/releases/latest`** 를 백그라운드에서 **딱 한 번** GET합니다(타임아웃 5초, `User-Agent: TFTCoachOverlay/<버전>`). 공개 릴리스 정보만 읽으며 **계정·비밀번호·이메일·전화번호·API 키 등 개인정보를 전송하지 않습니다.** 오류·레이트리밋은 조용히 무시하며, `TFT_COACH_NO_UPDATE_CHECK=1` 환경변수로 끌 수 있습니다.
-- **로컬 설정 파일**: 마지막 창 **크기·위치(숫자 4개)만** `~/.tft_coach_overlay_settings.json`(Windows `C:\Users\<사용자>\.tft_coach_overlay_settings.json`)에 저장합니다. 개인정보는 담지 않으며 쓰기 실패는 조용히 무시합니다.
+- **로컬 설정 파일**: 마지막 창 **크기·위치(숫자 4개)**와 **★ 즐겨찾기 덱 이름 목록(`fav_decks`)**만 `~/.tft_coach_overlay_settings.json`(Windows `C:\Users\<사용자>\.tft_coach_overlay_settings.json`)에 저장합니다. 개인정보는 담지 않으며 쓰기 실패는 조용히 무시합니다.
 - **수집하는 개인정보 없음**: 계정, 라이엇 API 키, 비밀번호, 이메일, 전화번호를 일절 사용하지 않습니다.
 - **오프라인 동작**: 인터넷이 없어도 실행됩니다(업데이트 확인만 선택적 1회 GET).
-- 게임 데이터 파일은 같은 폴더의 `tft_data.json` 하나뿐입니다.
+- 게임 데이터 파일은 같은 폴더의 `tft_data.json` 하나뿐입니다(메타 28덱 · 삼신기 29종 · 슬램 36종 · 증강체 359개 포함).
 
 ---
 

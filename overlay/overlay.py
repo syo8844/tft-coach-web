@@ -16,10 +16,14 @@ TFT Coach Overlay (무료 파이썬 투명 오버레이 · 19.2b)
 - 데이터: 같은 폴더의 tft_data.json
 """
 import base64
+import difflib
 import json
+import ntpath
 import os
 import re
 import ssl
+import stat as stat_mod
+import subprocess
 import sys
 import threading
 import time
@@ -122,7 +126,7 @@ def settings_path():
 
 
 def load_settings(path=None):
-    """저장해 둔 창 크기·위치를 읽는다. 파일이 없거나 깨졌으면 조용히 {}."""
+    """저장해 둔 창 크기·위치·즐겨찾기 덱을 읽는다. 파일이 없거나 깨졌으면 조용히 {}."""
     p = path or settings_path()
     try:
         with open(p, "r", encoding="utf-8") as f:
@@ -136,6 +140,11 @@ def load_settings(path=None):
         v = raw.get(key)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
             out[key] = int(v)
+    fav = raw.get("fav_decks")
+    if isinstance(fav, list):
+        clean = [s for s in fav if isinstance(s, str) and s.strip()][:40]
+        if clean:
+            out["fav_decks"] = clean
     return out
 
 
@@ -784,21 +793,342 @@ TFT_QUEUE_NAMES = {
 }
 
 
-def lcu_lockfile_candidates():
-    """LeagueClientUx lockfile 후보 경로 (Windows 대표 설치 경로 + 환경변수 override)."""
+ALL_DRIVES = "CDEFGHIJKLMNOPQRSTUVWXYZ"
+LOCKFILE_SUBDIRS = (
+    r"Riot Games\League of Legends\lockfile",
+    r"Program Files\Riot Games\League of Legends\lockfile",
+    r"Program Files (x86)\Riot Games\League of Legends\lockfile",
+)
+RIOT_INSTALLS_REL = r"ProgramData\Riot Games\RiotClientInstalls.json"
+PROCESS_QUERY_PS = (
+    "Get-CimInstance Win32_Process -Filter \"Name='LeagueClientUx.exe' OR Name='LeagueClient.exe'\" "
+    "| Select-Object ExecutablePath,CommandLine | ConvertTo-Json -Compress"
+)
+
+
+def riot_client_installs_candidates(platform=None):
+    """RiotClientInstalls.json 후보 경로. Windows는 ProgramData + C~Z 드라이브 전부 확인."""
+    plat = platform or sys.platform
+    out = []
+    env = os.environ.get("TFT_COACH_RIOT_INSTALLS")
+    if env:
+        out.append(env)
+    if plat == "win32":
+        pd = os.environ.get("ProgramData")
+        if pd:
+            out.append(os.path.join(pd, "Riot Games", "RiotClientInstalls.json"))
+        for drive in ALL_DRIVES:
+            out.append("%s:\\%s" % (drive, RIOT_INSTALLS_REL))
+    else:
+        out.append(os.path.expanduser("~/Library/Application Support/Riot Games/RiotClientInstalls.json"))
+    seen = set()
+    uniq = []
+    for p in out:
+        k = p.lower() if os.name == "nt" or plat == "win32" else p
+        if p and k not in seen:
+            seen.add(k)
+            uniq.append(p)
+    return uniq
+
+
+def lcu_lockfile_candidates(drives=None, platform=None):
+    """LeagueClientUx lockfile 후보 경로 (Windows 대표 설치 경로 + C~Z 드라이브 + 환경변수 override)."""
+    plat = platform or sys.platform
     out = []
     env = os.environ.get("TFT_COACH_LCU_LOCKFILE")
     if env:
         out.append(env)
-    if sys.platform == "win32":
-        for drive in "CDEFGH":
-            for sub in (r"Riot Games\League of Legends\lockfile",
-                        r"Program Files\Riot Games\League of Legends\lockfile",
-                        r"Program Files (x86)\Riot Games\League of Legends\lockfile"):
+    if plat == "win32":
+        for drive in (drives or ALL_DRIVES):
+            for sub in LOCKFILE_SUBDIRS:
                 out.append("%s:\\%s" % (drive, sub))
     else:
         out.append("/Applications/League of Legends.app/Contents/LoL/lockfile")
     return out
+
+
+def _is_win_path(p):
+    return isinstance(p, str) and (bool(re.match(r"^[A-Za-z]:[\\/]", p)) or "\\" in p)
+
+
+def _path_dirname(p):
+    return ntpath.dirname(p) if _is_win_path(p) else os.path.dirname(p)
+
+
+def _path_join(base, *parts):
+    if _is_win_path(base) or (isinstance(base, str) and re.match(r"^[A-Za-z]:$", base)):
+        return ntpath.join(base, *parts)
+    return os.path.join(base, *parts)
+
+
+def _normalize_dir(p):
+    if not isinstance(p, str):
+        return ""
+    s = p.strip().strip('"').strip("'")
+    if not s:
+        return ""
+    if re.match(r"^[A-Za-z]:", s) or "\\" in s:
+        return s.replace("/", "\\")
+    return s
+
+
+def lockfile_paths_for_dir(directory):
+    """설치 폴더 경로 → lockfile 후보 경로 목록 (League of Legends / Game / Riot Games 루트 대응)."""
+    d = _normalize_dir(directory)
+    if not d:
+        return []
+    low = d.lower()
+    if low.endswith("lockfile"):
+        return [d]
+    trimmed = d.rstrip("\\/")
+    if re.match(r"^[A-Za-z]:$", trimmed):
+        return []
+    out = [_path_join(trimmed, "lockfile")]
+    base = ntpath.basename(trimmed) if _is_win_path(trimmed) else os.path.basename(trimmed)
+    if base.lower() == "game":
+        parent = _path_dirname(trimmed)
+        if parent:
+            out.append(_path_join(parent, "lockfile"))
+    out.append(_path_join(trimmed, "League of Legends", "lockfile"))
+    seen = set()
+    uniq = []
+    for p in out:
+        k = p.lower()
+        if k not in seen:
+            seen.add(k)
+            uniq.append(p)
+    return uniq
+
+
+def parse_riotclient_installs(text):
+    """RiotClientInstalls.json 내용 → League of Legends 설치 폴더 후보 목록.
+
+    Riot Client가 기록하는 rc_default_install_dir / install_dir / 경로 문자열 중
+    League of Legends 설치와 관련된 폴더만 추린다. JSON이 깨졌으면 ValueError.
+    """
+    if isinstance(text, (bytes, bytearray)):
+        text = text.decode("utf-8", "replace")
+    obj = json.loads(text) if isinstance(text, str) else text
+    found = []
+
+    def add(val):
+        if not isinstance(val, str):
+            return
+        s = val.strip().strip('"')
+        if not s or len(s) < 3:
+            return
+        if not re.search(r"[\\/]", s):
+            return
+        low = s.lower()
+        if "league of legends" in low or "riot games" in low or ":/" in s.replace("\\", "/"):
+            if s not in found:
+                found.append(s)
+
+    def walk(node, key=""):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, str(k))
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, key)
+        elif isinstance(node, str):
+            k = key.lower()
+            if "install" in k or "path" in k or "dir" in k or "league of legends" in node.lower():
+                add(node)
+
+    walk(obj)
+    dirs = []
+    for s in found:
+        norm = _normalize_dir(s)
+        low = norm.lower()
+        if "lockfile" in low:
+            d = _path_dirname(norm)
+        elif "league of legends" in low:
+            d = norm
+        else:
+            d = _path_join(norm, "League of Legends")
+        if d and d not in dirs:
+            dirs.append(d)
+    return dirs
+
+
+def parse_process_install_info(text):
+    """PowerShell Get-CimInstance 출력(JSON 문자열/리스트) → lockfile 후보 경로 목록."""
+    if isinstance(text, (bytes, bytearray)):
+        text = text.decode("utf-8", "replace")
+    if isinstance(text, str):
+        s = text.strip()
+        if not s:
+            return []
+        try:
+            obj = json.loads(s)
+        except Exception:
+            objs = []
+            for line in s.splitlines():
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    objs.append(json.loads(line))
+                except Exception:
+                    continue
+            if not objs:
+                return []
+            obj = objs
+    else:
+        obj = text
+    if isinstance(obj, dict):
+        items = [obj]
+    elif isinstance(obj, list):
+        items = obj
+    else:
+        return []
+    paths = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        cmd = str(it.get("CommandLine") or "")
+        exe = str(it.get("ExecutablePath") or "")
+        dirs = []
+        m = re.search(r"--install-directory(?:=|\s+)(?:\"([^\"]+)\"|'([^']+)'|(.+?)(?=\s+--|$))", cmd, re.I)
+        if m:
+            dirs.append(m.group(1) or m.group(2) or m.group(3) or "")
+        if exe:
+            dirs.append(_path_dirname(exe))
+            dirs.append(_path_dirname(_path_dirname(exe)))
+        for d in dirs:
+            for p in lockfile_paths_for_dir(d):
+                if p not in paths:
+                    paths.append(p)
+    return paths
+
+
+def run_process_query(runner=None, timeout=8, platform=None):
+    """Windows 실행 프로세스에서 LeagueClientUx/LeagueClient 경로를 조회한다: (stdout, error)."""
+    plat = platform or sys.platform
+    if plat != "win32":
+        return "", "프로세스 조회는 Windows 전용"
+    try:
+        if runner is not None:
+            code, out, err = runner(PROCESS_QUERY_PS, timeout)
+        else:
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", PROCESS_QUERY_PS],
+                capture_output=True, text=True, timeout=timeout,
+            )
+            code, out, err = proc.returncode, proc.stdout, proc.stderr
+        if code != 0:
+            lines = (err or out or "").strip().splitlines()
+            return "", "프로세스 조회 실패(%s)" % (lines[0][:120] if lines else "exit %s" % code)
+        return out or "", ""
+    except FileNotFoundError:
+        return "", "powershell.exe 를 찾지 못했습니다"
+    except subprocess.TimeoutExpired:
+        return "", "프로세스 조회 시간 초과"
+    except Exception as exc:
+        return "", "프로세스 조회 오류 (%s)" % exc.__class__.__name__
+
+
+def read_riotclient_installs(paths=None, opener=None):
+    """RiotClientInstalls.json 들을 읽어 (lockfile 후보들, 진단 메시지들) 반환.
+
+    권한 거부(PermissionError) 등 읽기 오류는 삼키지 않고 진단 목록에 남긴다.
+    """
+    candidates = paths if paths is not None else riot_client_installs_candidates()
+    lockfiles = []
+    diags = []
+    for p in candidates:
+        try:
+            exists = os.path.isfile(p)
+        except PermissionError:
+            diags.append("권한 거부: %s (PermissionError)" % p)
+            continue
+        except OSError:
+            continue
+        if not exists:
+            continue
+        try:
+            if opener is not None:
+                raw = opener(p)
+            else:
+                with open(p, "r", encoding="utf-8", errors="replace") as f:
+                    raw = f.read(512_000)
+            for d in parse_riotclient_installs(raw):
+                for lp in lockfile_paths_for_dir(d):
+                    if lp not in lockfiles:
+                        lockfiles.append(lp)
+        except PermissionError:
+            diags.append("권한 거부: %s (PermissionError)" % p)
+        except ValueError as exc:
+            diags.append("RiotClientInstalls.json 해석 실패: %s (%s)" % (p, exc))
+        except Exception as exc:
+            diags.append("%s 읽기 실패: %s (%s)" % (p, exc.__class__.__name__, str(exc)[:80]))
+    return lockfiles, diags
+
+
+def discover_lockfile_candidates(extra_dirs=None, include_install_json=True,
+                                 include_process=True, runner=None,
+                                 install_json_paths=None, static_drives=None,
+                                 platform=None):
+    """lockfile 후보 경로와 탐색 진단 목록: (paths, diagnostics).
+
+    - 고정 경로(C~Z 드라이브 3패턴) + 환경변수 override
+    - RiotClientInstalls.json (ProgramData + C~Z 드라이브)
+    - 실행 중인 LeagueClientUx.exe / LeagueClient.exe 의 ExecutablePath·CommandLine(--install-directory)
+    - extra_dirs 인자
+    읽기 권한 오류(PermissionError 등)는 diagnostics 문자열로 남겨 UI에 그대로 표시한다.
+    """
+    plat = platform or sys.platform
+    paths = []
+    diags = []
+
+    def add(p):
+        if p and p not in paths:
+            paths.append(p)
+
+    for p in lcu_lockfile_candidates(drives=static_drives, platform=plat):
+        add(p)
+    for d in (extra_dirs or []):
+        for lp in lockfile_paths_for_dir(d):
+            add(lp)
+    if include_install_json:
+        try:
+            from_json, json_diags = read_riotclient_installs(paths=install_json_paths)
+            for p in from_json:
+                add(p)
+            diags.extend(json_diags)
+        except Exception as exc:
+            diags.append("RiotClientInstalls.json 탐색 오류 (%s)" % exc.__class__.__name__)
+    if include_process:
+        out, err = run_process_query(runner=runner, platform=plat)
+        if err:
+            if plat == "win32":
+                diags.append(err)
+        else:
+            try:
+                for p in parse_process_install_info(out):
+                    add(p)
+            except Exception as exc:
+                diags.append("프로세스 경로 해석 오류 (%s)" % exc.__class__.__name__)
+    return paths, diags
+
+
+def probe_lockfile(path):
+    """lockfile 접근 가능 여부와 오류: (exists_file, error_text). 권한 오류는 정직하게 반환."""
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return False, ""
+    except PermissionError:
+        return False, "권한 거부: %s (PermissionError)" % path
+    except OSError:
+        return False, ""
+    try:
+        if not stat_mod.S_ISREG(st.st_mode):
+            return False, ""
+    except Exception:
+        return False, ""
+    return True, ""
 
 
 def parse_lockfile(text):
@@ -942,6 +1272,271 @@ def classify_live_error(exc):
     return "other", "2999 연결 오류 (%s)" % (exc.__class__.__name__,)
 
 
+# ----------------------------------------------------------------------------
+# 증강체 화면 OCR (Windows 내장 Windows.Media.Ocr PowerShell 브리지 · 추가 pip 패키지 없음)
+# ----------------------------------------------------------------------------
+OCR_UNSUPPORTED_MSG = (
+    "화면 OCR은 Windows 10/11 내장 Windows.Media.Ocr만 지원합니다 (현재 OS: %s). "
+    "macOS/Linux에서는 지원되지 않아요."
+)
+OCR_PS_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$tmp = $null
+try {
+  Add-Type -AssemblyName System.Drawing
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+  $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+  $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+  $tmp = Join-Path $env:TEMP ("tft_aug_ocr_" + [guid]::NewGuid().ToString("N") + ".png")
+  $bmp.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
+  $gfx.Dispose(); $bmp.Dispose()
+  $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+  $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+  $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+  $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+  function Await-WinRt($op, $type) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($type)
+    $task = $asTask.Invoke($null, @($op))
+    $task.Wait(-1) | Out-Null
+    return $task.Result
+  }
+  $file = Await-WinRt ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tmp)) ([Windows.Storage.StorageFile])
+  $stream = Await-WinRt ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+  $decoder = Await-WinRt ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+  $softwareBitmap = Await-WinRt ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+  if ($null -eq $engine) {
+    Write-Output '{"ok": false, "error": "Windows OCR 한국어 언어팩이 없습니다. 설정 > 시간 및 언어 > 언어에서 한국어를 추가하세요."}'
+    exit 0
+  }
+  $result = Await-WinRt ($engine.RecognizeAsync($softwareBitmap)) ([Windows.Media.Ocr.OcrResult])
+  $lines = @($result.Lines | ForEach-Object { $_.Text })
+  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+  @{ ok = $true; text = ($lines -join "`n"); lang = $engine.RecognizerLanguage.DisplayName } | ConvertTo-Json -Compress
+} catch {
+  if ($tmp -and (Test-Path $tmp)) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+  @{ ok = $false; error = ("Windows OCR 오류: " + $_.Exception.Message) } | ConvertTo-Json -Compress
+}
+"""
+
+
+def encode_powershell_command(script, encoding="utf-16-le"):
+    """PowerShell -EncodedCommand용 UTF-16LE Base64 문자열."""
+    return base64.b64encode(str(script).encode(encoding)).decode("ascii")
+
+
+def run_screen_ocr(platform=None, runner=None, script=None, timeout=25):
+    """화면을 캡처해 Windows 내장 OCR(Windows.Media.Ocr)로 텍스트를 추출한다.
+
+    - 추가 pip 패키지 없이 PowerShell 브리지로 WinRT OCR 호출
+    - 非Windows: 안내 문구와 함께 ok=False 반환 (크래시 없음)
+    - 반환: {"ok": bool, "text": str, "error": str, "engine": "Windows.Media.Ocr"}
+    """
+    plat = platform or sys.platform
+    if plat != "win32":
+        return {"ok": False, "text": "", "error": OCR_UNSUPPORTED_MSG % plat, "engine": "Windows.Media.Ocr"}
+    cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+           "-EncodedCommand", encode_powershell_command(script or OCR_PS_SCRIPT)]
+    try:
+        if runner is not None:
+            code, out, err = runner(cmd, timeout)
+        else:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            code, out, err = proc.returncode, proc.stdout, proc.stderr
+    except FileNotFoundError:
+        return {"ok": False, "text": "", "error": "powershell.exe를 찾지 못했습니다", "engine": "Windows.Media.Ocr"}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "text": "", "error": "화면 OCR 시간 초과 (%d초)" % int(timeout), "engine": "Windows.Media.Ocr"}
+    except Exception as exc:
+        return {"ok": False, "text": "", "error": "화면 OCR 실행 오류 (%s)" % exc.__class__.__name__, "engine": "Windows.Media.Ocr"}
+    payload = None
+    for line in reversed(str(out or "").splitlines()):
+        line = line.strip()
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                payload = json.loads(line)
+                break
+            except Exception:
+                continue
+    if payload is None:
+        msg = (str(err or out or "").strip().splitlines() or [""])[0][:160]
+        return {"ok": False, "text": "", "error": "OCR 응답 해석 실패" + ((" — " + msg) if msg else ""), "engine": "Windows.Media.Ocr"}
+    ok = bool(payload.get("ok"))
+    return {
+        "ok": ok,
+        "text": str(payload.get("text") or ""),
+        "error": "" if ok else str(payload.get("error") or "OCR 실패 (exit %s)" % code),
+        "engine": "Windows.Media.Ocr",
+        "lang": str(payload.get("lang") or ""),
+    }
+
+
+def normalize_augment_text(text):
+    """비교용 정규화: 소문자 + 공백·문장부호 제거 (한글·영문·숫자만 유지)."""
+    s = str(text or "").lower()
+    return re.sub(r"[\s\W_]+", "", s, flags=re.UNICODE)
+
+
+def _best_window_ratio(needle, hay):
+    """hay 안에서 needle 길이의 창을 밀어 최대 유사도(0~1). 글자 겹침이 낮으면 생략."""
+    if not needle or not hay:
+        return 0.0
+    if needle in hay:
+        return 1.0
+    n, h = len(needle), len(hay)
+    if h <= n:
+        return difflib.SequenceMatcher(None, needle, hay).ratio()
+    a = set(needle)
+    if not a:
+        return 0.0
+    overlap = len(a & set(hay)) / float(len(a))
+    if overlap < 0.55:
+        return 0.0
+    best = 0.0
+    step = 1 if h <= 300 else 2
+    for i in range(0, h - n + 1, step):
+        r = difflib.SequenceMatcher(None, needle, hay[i:i + n]).ratio()
+        if r > best:
+            best = r
+            if best >= 0.999:
+                break
+    return best
+
+
+def fuzzy_match_augments(text, augments, limit=5, min_score=0.62):
+    """OCR 텍스트에서 증강체 이름(한글·영문 혼용)을 퍼지 매칭한다.
+
+    - 반환: [{"name","tier","rarity","effect","fit","score","match"}] 점수 내림차순
+    - OCR 안에 이름이 그대로 있으면 0.95~1.0, 근사 매칭은 difflib 창 유사도
+    """
+    raw = str(text or "")
+    if not raw.strip() or not augments:
+        return []
+    norm_all = normalize_augment_text(raw)
+    lines = []
+    for ln in raw.splitlines():
+        n = normalize_augment_text(ln)
+        if len(n) >= 2:
+            lines.append(n)
+    if not lines and norm_all:
+        lines = [norm_all]
+    lines = lines[:80]
+    joined = "".join(lines) if lines else norm_all
+    results = []
+    for a in augments:
+        if not isinstance(a, dict):
+            continue
+        name = str(a.get("name") or "")
+        nname = normalize_augment_text(name)
+        if len(nname) < 2:
+            continue
+        score = 0.0
+        how = ""
+        if nname in joined or (norm_all and nname in norm_all):
+            score = 0.95 + min(0.05, len(nname) / 100.0)
+            how = "exact"
+        else:
+            best = 0.0
+            for ln in lines:
+                if abs(len(ln) - len(nname)) <= 1:
+                    r = difflib.SequenceMatcher(None, nname, ln).ratio()
+                else:
+                    r = _best_window_ratio(nname, ln)
+                if r > best:
+                    best = r
+                    if best >= 0.999:
+                        break
+            if len(nname) <= 3:
+                best *= 0.9
+            score = best
+            how = "fuzzy"
+        if score >= min_score:
+            results.append({
+                "name": name,
+                "tier": a.get("tier", ""),
+                "rarity": a.get("rarity", ""),
+                "effect": a.get("effect", ""),
+                "fit": a.get("fit", ""),
+                "score": round(score, 4),
+                "match": how,
+            })
+    results.sort(key=lambda m: (-m["score"], -len(m["name"])))
+    return results[:max(1, int(limit))]
+
+
+# ----------------------------------------------------------------------------
+# 경제 트래커 (라운드별 이자 / 레벨업 / 리롤 가이드)
+# ----------------------------------------------------------------------------
+ECONOMY_ROWS = (
+    ("이자", "10G마다 +1G · 50G에서 최대 +5G (라운드 종료 시 보유 골드 기준)"),
+    ("연승/연패", "2·3연승(연패) +1G · 4연승 이상 +2G · 5연승 이상 +3G (최대 +3G)"),
+    ("레벨업 비용", "4→5렙 10G · 5→6렙 20G · 6→7렙 36G · 7→8렙 48G · 8→9렙 76G · 9→10렙 84G"),
+    ("리롤 타이밍", "6렙 리롤 3-2 이후 · 7렙 3-5~4-1 · 8렙 4-2~4-5 · 9렙 5-1 이후 (50G 이자 유지)"),
+)
+ECONOMY_ROUNDS = (
+    ("2-1~2-3", "4렙 · 골드 모으기", "리롤 최소 · 10G 이자부터 챙기기"),
+    ("2-4~2-7", "5렙", "20~30G 이자 목표 · 6렙 레벨업 준비"),
+    ("3-1~3-4", "6렙", "6렙 진입 후 리롤 여유 · 30~40G"),
+    ("3-5~4-1", "7렙", "40~50G 확보 후 4코 리롤 시작"),
+    ("4-2~4-7", "8렙", "50G 이자 유지 · 캐리 2성 리롤"),
+    ("5-1~", "9렙", "여유 생기면 9렙 · 최상위 기물·시너지"),
+)
+
+
+def interest_for_gold(gold):
+    """보유 골드 기준 이자 골드 (10G마다 +1G, 최대 +5G)."""
+    try:
+        g = int(gold)
+    except Exception:
+        return 0
+    if g <= 0:
+        return 0
+    return min(5, g // 10)
+
+
+def economy_level_hint(gold, level=None):
+    """현재 골드·레벨 기준 한 줄 운영 힌트."""
+    try:
+        g = int(gold)
+    except Exception:
+        g = 0
+    try:
+        lv = int(level) if level is not None else None
+    except Exception:
+        lv = None
+    if g < 10:
+        tip = "이자 0G 구간 — 10G부터 이자가 붙어요"
+    elif g < 50:
+        tip = "50G까지 %dG 남음 (%dG 이자 유지)" % (50 - g, min(5, g // 10))
+    else:
+        tip = "50G 이상 — 이자 +5G 최대 유지"
+    if lv is not None:
+        if lv <= 5:
+            tip += " · 5렙 이하: 레벨업으로 6렙 먼저"
+        elif lv == 6:
+            tip += " · 6렙: 3-2 이후 리롤 구간"
+        elif lv == 7:
+            tip += " · 7렙: 4-1 전후 리롤 구간"
+        elif lv == 8:
+            tip += " · 8렙: 4-2~4-5 리롤 구간"
+        else:
+            tip += " · 9렙+: 최상위 기물·시너지 보강"
+    return tip
+
+
+def economy_cheatsheet_lines():
+    """경제 치트시트 텍스트 라인 목록 (테스트·표시용)."""
+    lines = []
+    for k, v in ECONOMY_ROWS:
+        lines.append("%s: %s" % (k, v))
+    for stage, lv, tip in ECONOMY_ROUNDS:
+        lines.append("%s (%s): %s" % (stage, lv, tip))
+    return lines
+
+
 class LiveClient:
     """Riot Live Client Data를 백그라운드에서 2초마다 폴링한다. 실패는 조용히 무시."""
 
@@ -1021,30 +1616,55 @@ class LcuClient(threading.Thread):
     - 외부 서버 통신 없음.
     """
 
-    def __init__(self, lockfile_paths=None, interval=POLL_INTERVAL, timeout=1.2):
+    def __init__(self, lockfile_paths=None, interval=POLL_INTERVAL, timeout=1.2,
+                 discovery_interval=30.0):
         super().__init__(daemon=True, name="lcu-poll")
         self.lockfile_paths = lockfile_paths
         self.interval = interval
         self.timeout = timeout
+        self.discovery_interval = discovery_interval
         self.ctx = ssl.create_default_context()
         self.ctx.check_hostname = False
         self.ctx.verify_mode = ssl.CERT_NONE
         self._lock = threading.Lock()
         self._state = {"connected": False}
         self._stop = threading.Event()
+        self._discovery_lock = threading.Lock()
+        self.discovered_paths = None
+        self.diagnostics = []
+        self._discovery_ts = 0.0
+
+    def refresh_discovery(self, force=False):
+        """lockfile 후보 경로·진단을 다시 수집한다(기본 30초 캐시)."""
+        now = time.time()
+        with self._discovery_lock:
+            if (not force and self.discovered_paths is not None
+                    and (now - self._discovery_ts) < self.discovery_interval):
+                return list(self.discovered_paths), list(self.diagnostics)
+        try:
+            paths, diags = discover_lockfile_candidates()
+        except Exception as exc:
+            paths, diags = [], ["lockfile 탐색 오류 (%s)" % exc.__class__.__name__]
+        with self._discovery_lock:
+            self.discovered_paths = list(paths)
+            self.diagnostics = list(diags)
+            self._discovery_ts = time.time()
+        return list(paths), list(diags)
 
     def _candidates(self):
         if self.lockfile_paths is not None:
-            return self.lockfile_paths
-        return lcu_lockfile_candidates()
+            return list(self.lockfile_paths)
+        paths, _diags = self.refresh_discovery()
+        return paths
 
     def find_lockfile(self):
         for p in self._candidates():
             try:
-                if p and os.path.isfile(p):
-                    return p
+                ok, _err = probe_lockfile(p)
             except Exception:
                 continue
+            if ok:
+                return p
         return None
 
     def _get(self, port, password, path):
@@ -1058,12 +1678,35 @@ class LcuClient(threading.Thread):
 
     def poll_once(self):
         snap = {"connected": False, "lcu_error": ""}
-        path = self.find_lockfile()
+        diags = []
+        if self.lockfile_paths is not None:
+            candidates = list(self.lockfile_paths)
+        else:
+            candidates, diags = self.refresh_discovery()
+        path = None
+        for p in candidates:
+            try:
+                ok, err = probe_lockfile(p)
+            except Exception as exc:
+                ok, err = False, "%s 접근 오류 (%s)" % (p, exc.__class__.__name__)
+            if err:
+                diags.append(err)
+            if ok:
+                path = p
+                break
+        if diags:
+            snap["diagnostics"] = list(diags)
         if path:
             info = None
             try:
                 with open(path, "r", encoding="utf-8", errors="replace") as f:
                     info = parse_lockfile(f.read(512))
+            except PermissionError:
+                msg = "lockfile 읽기 권한 거부 (PermissionError): %s" % path
+                snap = {"connected": False, "lcu_error": msg, "diagnostics": list(diags) + [msg]}
+                with self._lock:
+                    self._state = snap
+                return
             except Exception:
                 info = None
             if info:
@@ -1089,6 +1732,8 @@ class LcuClient(threading.Thread):
                     }
                 except Exception as exc:
                     snap = {"connected": False, "lcu_error": classify_lcu_error(exc)}
+                    if diags:
+                        snap["diagnostics"] = list(diags)
         with self._lock:
             self._state = snap
 
@@ -1431,6 +2076,19 @@ class OverlayApp:
         self.btn_update = None
         self.lcu = None
 
+        # 레퍼런스 통합 상태: ★ 즐겨찾기 덱 핀 고정 · 증강체 OCR · 경제 트래커
+        self.fav_decks = []
+        self.meta_fav_only = False
+        self.fav_box = None
+        self.meta_fav_btn = None
+        self.ocr_box = None
+        self.ocr_status = None
+        self.ocr_btn = None
+        self.ocr_matches = []
+        self.ocr_last_result = None
+        self._ocr_busy = False
+        self.econ_now_lbl = None
+
         self._setup_fonts()
         self._setup_window()
         self._setup_styles()
@@ -1529,6 +2187,7 @@ class OverlayApp:
         # 연결 해제된 모니터에 있던 좌표면 주 모니터 우상단으로 안전 복귀.
         saved = load_settings(self.settings_file)
         if saved:
+            self.fav_decks = list(saved.get("fav_decks") or [])
             sv_w = saved.get("width", dw)
             sv_h = saved.get("height", dh)
             sv_x = saved.get("x", x)
@@ -1766,6 +2425,10 @@ class OverlayApp:
         self.live_detail.pack(fill="x", padx=12, pady=(0, 10))
         self._wrap_pair(self.live_sub, card, 24)
         self._wrap_pair(self.live_detail, card, 24)
+        # lockfile 탐색 진단 (권한 오류 등을 술기지 않고 표시 — 문제가 있을 때만 pack)
+        self.lock_diag_lbl = tk.Label(card, text="", bg=CARD, fg=GOLD, font=self.f_tiny,
+                                      anchor="w", justify="left")
+        self._wrap_pair(self.lock_diag_lbl, card, 24)
 
         row = tk.Frame(tab, bg=BG)
         row.pack(fill="x", padx=10, pady=(0, 2))
@@ -1780,6 +2443,21 @@ class OverlayApp:
         self.live_scroll = ScrollFrame(tab, bg=BG)
         self.live_scroll.pack(fill="both", expand=True, padx=(10, 4), pady=(4, 0))
         sm = self.live_scroll.inner
+
+        # ---- 경제 트래커: 라운드별 이자/레벨업/리롤 가이드
+        econ_head = tk.Frame(sm, bg=BG)
+        econ_head.pack(fill="x", padx=(0, 6), pady=(6, 0))
+        tk.Label(econ_head, text="경제 트래커 · 라운드별 이자/레벨업/리롤", bg=BG, fg=TEXT,
+                 font=self.f_h2).pack(side="left")
+        self.econ_now_lbl = tk.Label(sm, text="", bg=CARD, fg=MUTED, font=self.f_small, anchor="w",
+                                     justify="left", padx=8, pady=5)
+        self.econ_now_lbl.pack(fill="x", padx=(0, 6), pady=(4, 4))
+        self._wrap_pair(self.econ_now_lbl, sm, 24)
+        self._set_econ_now(None)
+        self.econ_box = tk.Frame(sm, bg=BG)
+        self.econ_box.pack(fill="x", padx=(0, 6), pady=(0, 4))
+        self._build_economy_rows(self.econ_box)
+        tk.Frame(sm, bg=BORDER, height=1).pack(fill="x", padx=(0, 6), pady=(8, 8))
 
         hrow = tk.Frame(sm, bg=BG)
         hrow.pack(fill="x", padx=(0, 6), pady=(6, 0))
@@ -1858,9 +2536,23 @@ class OverlayApp:
             frow.grid_columnconfigure(i, weight=1, uniform="metaf")
             self.meta_btns[val] = b
 
+        qrow = tk.Frame(tab, bg=BG)
+        qrow.pack(fill="x", padx=10, pady=(0, 4))
+        self.meta_fav_btn = FlatButton(qrow, "★ 즐겨찾기만", lambda: self.set_meta_fav_only(),
+                                       bg=CARD, fg=MUTED, hover=CARD2, padx=8, pady=4,
+                                       font=self.f_small)
+        self.meta_fav_btn.pack(side="left")
+        self.meta_fav_hint = tk.Label(qrow, text="카드 ☆로 즐겨찾기 · 상단에 핀 고정", bg=BG, fg=DIM,
+                                      font=self.f_tiny)
+        self.meta_fav_hint.pack(side="left", padx=(8, 0))
+
         self.meta_scroll = ScrollFrame(tab, bg=BG)
         self.meta_scroll.pack(fill="both", expand=True, padx=(10, 4), pady=(2, 0))
         m = self.meta_scroll.inner
+
+        # ★ 즐겨찾기 덱 핀 고정 박스 (상단에서 원클릭으로 바로 열기)
+        self.fav_box = tk.Frame(m, bg=BG)
+        self.fav_box.pack(fill="x", padx=(0, 6), pady=(4, 2))
 
         src = tk.Label(m, text="19.2b 메타 28덱 · OP.GG × PivotTFT · 12/31 (눌러서 배치도)", bg=BG, fg=DIM,
                        font=self.f_small, anchor="w")
@@ -1933,6 +2625,29 @@ class OverlayApp:
 
     def _build_tab_tips(self):
         tab = self.tab_tips
+        # ---- 증강체 화면 OCR 스캔 (Windows.Media.Ocr PowerShell 브리지)
+        ocr_card = tk.Frame(tab, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+        ocr_card.pack(fill="x", padx=10, pady=(10, 6))
+        ocr_head = tk.Frame(ocr_card, bg=CARD)
+        ocr_head.pack(fill="x", padx=10, pady=(8, 4))
+        tk.Label(ocr_head, text="증강체 화면 OCR 스캔", bg=CARD, fg=TEXT,
+                 font=self.f_bold).pack(side="left")
+        self.ocr_btn = FlatButton(ocr_head, "📷 화면 OCR 스캔", self.scan_augments_ocr,
+                                  bg=ACCENT, fg="#08111d", hover="#6ab3ff", padx=9, pady=3,
+                                  font=self.f_small)
+        self.ocr_btn.pack(side="right")
+        self.ocr_status = tk.Label(
+            ocr_card,
+            text="증강체 선택 화면에서 버튼을 누르면 화면 글자를 읽어 359개 증강체와 퍼지 매칭합니다. (Windows 10/11 내장 OCR · 추가 설치 없음)",
+            bg=CARD, fg=MUTED, font=self.f_small, anchor="w", justify="left")
+        self.ocr_status.pack(fill="x", padx=10, pady=(0, 4))
+        self._wrap_pair(self.ocr_status, ocr_card, 24)
+        self.ocr_box = tk.Frame(ocr_card, bg=CARD)
+        self.ocr_box.pack(fill="x", padx=10, pady=(0, 8))
+        self.ocr_matches = []
+        self.ocr_last_result = None
+        self._ocr_busy = False
+
         top = tk.Frame(tab, bg=BG)
         top.pack(fill="x", padx=10, pady=(10, 2))
         self.tip_var = tk.StringVar(master=self.root)
@@ -1981,6 +2696,64 @@ class OverlayApp:
         row.bind("<Configure>", _wrap, add="+")
         lbl.pack(side="left", fill="x", expand=True)
         return row
+
+    # ------------------------------------------------------------------ economy / diagnostics
+    def _build_economy_rows(self, parent):
+        """경제 치트시트 행 생성: 이자·연승/연패·레벨업·리롤 타이밍 + 라운드별 가이드."""
+        for tag_text, text in ECONOMY_ROWS:
+            row = self._make_tip_row(parent, tag_text, CARD2, ACCENT, text, "#cfd6e2")
+            row.pack(fill="x", pady=2)
+        tk.Label(parent, text="라운드별 가이드", bg=BG, fg=TEXT, font=self.f_bold,
+                 anchor="w").pack(fill="x", pady=(6, 2))
+        for stage, lv, tip in ECONOMY_ROUNDS:
+            row = self._make_tip_row(parent, stage, "#132a45", ACCENT, "%s · %s" % (lv, tip), "#cfd6e2")
+            row.pack(fill="x", pady=2)
+
+    def _set_econ_now(self, gold, level=None):
+        """현재 골드·레벨 기준 이자·운영 힌트 한 줄을 갱신한다."""
+        lbl = getattr(self, "econ_now_lbl", None)
+        if lbl is None:
+            return
+        if gold is None:
+            try:
+                lbl.configure(text="게임 중이면 현재 골드 기준 이자와 다음 레벨업·리롤 타이밍을 표시합니다.", fg=MUTED)
+            except Exception:
+                pass
+            return
+        try:
+            g = int(gold)
+        except Exception:
+            return
+        interest = interest_for_gold(g)
+        if g >= 50:
+            interest_txt = "이자 +%dG (최대 유지)" % interest
+        else:
+            need = (10 - (g % 10)) % 10
+            interest_txt = "이자 +%dG (다음 이자까지 %dG)" % (interest, need if need else 10)
+        txt = "현재 %dG → %s · %s" % (g, interest_txt, economy_level_hint(g, level))
+        try:
+            lbl.configure(text=txt, fg=GOLD)
+        except Exception:
+            pass
+
+    def _set_lock_diag(self, diags):
+        """lockfile 탐색·읽기 진단 메시지를 UI에 정직하게 표시(없으면 숨김)."""
+        lbl = getattr(self, "lock_diag_lbl", None)
+        if lbl is None:
+            return
+        msgs = [str(x) for x in (diags or []) if str(x or "").strip()]
+        try:
+            if msgs:
+                shown = msgs[:3]
+                more = len(msgs) - len(shown)
+                text = "lockfile 진단: " + " · ".join(shown) + ((" 외 %d건" % more) if more > 0 else "")
+                lbl.configure(text=text)
+                lbl.pack(fill="x", padx=12, pady=(0, 8))
+            else:
+                lbl.configure(text="")
+                lbl.pack_forget()
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------ events
     def _bind_events(self):
@@ -2320,7 +3093,7 @@ class OverlayApp:
                 self._w, self._h, self._x, self._y = w, h, x, y
         except Exception:
             pass
-        data = {"version": 1, "width": self._w, "height": self._h, "x": self._x, "y": self._y}
+        data = self._settings_payload()
         return save_settings(data, self.settings_file)
 
     # ------------------------------------------------------------------ update
@@ -2539,10 +3312,11 @@ class OverlayApp:
         demo = bool(snap.get("demo"))
         lcu = snap.get("lcu") if isinstance(snap.get("lcu"), dict) else {}
         lcu_connected = bool(lcu.get("connected"))
+        diags = lcu.get("diagnostics") if isinstance(lcu.get("diagnostics"), list) else []
         if lcu_connected:
-            lcu_key = ("on", lcu.get("phase"), lcu.get("queue_id"), lcu.get("queue_name"), lcu.get("is_tft"))
+            lcu_key = ("on", lcu.get("phase"), lcu.get("queue_id"), lcu.get("queue_name"), lcu.get("is_tft"), tuple(diags))
         else:
-            lcu_key = ("off", lcu.get("lcu_error") or "")
+            lcu_key = ("off", lcu.get("lcu_error") or "", tuple(diags))
         if connected:
             key = ("on", demo, int(snap.get("game_time", 0)) // 1, snap.get("level"), snap.get("gold"),
                    snap.get("champion"), snap.get("game_mode"), lcu_key)
@@ -2551,6 +3325,7 @@ class OverlayApp:
         if key == self._last_live_key:
             return
         self._last_live_key = key
+        self._set_lock_diag(diags)
         if connected:
             self.live_dot.itemconfigure(self.live_dot_id, fill=GOLD if demo else GOOD,
                                         outline="#5a4a1c" if demo else "#1c4a33")
@@ -2571,6 +3346,7 @@ class OverlayApp:
             if lcu_connected and lcu.get("queue_name") and not demo:
                 parts.append(str(lcu["queue_name"]))
             self.live_detail.configure(text=" · ".join(parts), fg=ACCENT if not demo else GOLD)
+            self._set_econ_now(snap.get("gold"), snap.get("level"))
             try:
                 self.live_sub.configure(
                     text="Riot Live Client Data (127.0.0.1:2999) 연결됨 · 2초마다 자동 갱신 · 읽기 전용")
@@ -2578,6 +3354,7 @@ class OverlayApp:
                 pass
         elif lcu_connected:
             self._render_lcu_state(lcu, snap)
+            self._set_econ_now(None)
         else:
             self.live_dot.itemconfigure(self.live_dot_id, fill=DIM, outline="")
             self.live_title.configure(text="게임 대기 중", fg=TEXT)
@@ -2592,6 +3369,7 @@ class OverlayApp:
             else:
                 lines.append("롤 클라이언트 감지 안 됨 (lockfile 미발견)")
             self.live_detail.configure(text=" · ".join(lines), fg=MUTED)
+            self._set_econ_now(None)
             try:
                 self.live_sub.configure(
                     text="Riot Live Client Data (127.0.0.1:2999) + LCU lockfile 보조 감지 · 2초마다 자동 · 읽기 전용")
@@ -2804,6 +3582,109 @@ class OverlayApp:
             self.meta_query = ""
             self._render_meta()
 
+    # ------------------------------------------------------------------ favorites (핀 고정)
+    def is_fav_deck(self, name):
+        return str(name or "") in set(getattr(self, "fav_decks", None) or [])
+
+    def _toggle_fav_deck(self, name):
+        """★ 즐겨찾기 토글 + settings.json 에 즉시 저장 + 메타 탭 재렌더."""
+        name = str(name or "")
+        if not name:
+            return False
+        favs = list(getattr(self, "fav_decks", None) or [])
+        on = name not in favs
+        if on:
+            favs.append(name)
+        else:
+            favs = [x for x in favs if x != name]
+        self.fav_decks = favs[:40]
+        self._persist_favorites()
+        self._render_meta()
+        return on
+
+    def _persist_favorites(self):
+        try:
+            return save_settings(self._settings_payload(), self.settings_file)
+        except Exception:
+            return False
+
+    def set_meta_fav_only(self, on=None):
+        """★ 즐겨찾기만 보기 필터 토글."""
+        cur = bool(getattr(self, "meta_fav_only", False))
+        self.meta_fav_only = (not cur) if on is None else bool(on)
+        self._style_meta_fav_btn()
+        self._render_meta()
+        return self.meta_fav_only
+
+    def _style_meta_fav_btn(self):
+        btn = getattr(self, "meta_fav_btn", None)
+        if btn is None:
+            return
+        try:
+            if getattr(self, "meta_fav_only", False):
+                btn.set_style(bg=ACCENT, fg="#08111d", hover="#6ab3ff")
+            else:
+                btn.set_style(bg=CARD, fg=MUTED, hover=CARD2)
+        except Exception:
+            pass
+
+    def _render_pinned_decks(self):
+        """메타 탭 상단 ★ 즐겨찾기 덱 핀 고정 영역을 그린다."""
+        box = getattr(self, "fav_box", None)
+        if box is None:
+            return
+        self._clear(box)
+        favs = list(getattr(self, "fav_decks", None) or [])
+        if not favs:
+            lbl = tk.Label(box, text="★ 즐겨찾기 덱 없음 — 카드의 ☆를 누르면 상단에 핀 고정됩니다.",
+                           bg=BG, fg=DIM, font=self.f_tiny, anchor="w", justify="left")
+            lbl.pack(fill="x", pady=(0, 2))
+            self._wrap_pair(lbl, box, 10)
+            return
+        tk.Label(box, text="★ 즐겨찾기 덱 %d개 · 눌러서 바로 열기" % len(favs), bg=BG, fg=GOLD,
+                 font=self.f_tiny, anchor="w").pack(fill="x", pady=(0, 3))
+        flow = FlowFrame(box, bg=BG, hgap=5, vgap=5)
+        flow.pack(fill="x")
+        for name in favs:
+            short = re.sub(r"\s*\(.*\)\s*$", "", str(name))
+            chip = FlatButton(flow, "★ " + short, lambda n=name: self.open_pinned_deck(n),
+                              bg="#3b2f12", fg=GOLD, hover="#4a3a16", padx=8, pady=4,
+                              font=self.f_small)
+            flow.add(chip)
+        try:
+            flow.after_idle(flow.relayout)
+        except Exception:
+            pass
+
+    def open_pinned_deck(self, name):
+        """핀 고정된 즐겨찾기 덱을 검색·필터 초기화 후 바로 펼쳐서 보여 준다."""
+        tiers = self.data.get("META_TIERS", []) if isinstance(getattr(self, "data", None), dict) else []
+        if not any(r.get("name") == name for r in tiers):
+            return False
+        self.meta_filter = "ALL"
+        self.meta_query = ""
+        self.meta_fav_only = False
+        try:
+            self.meta_var.set("")
+        except Exception:
+            pass
+        self._style_meta_fav_btn()
+        self.open_tier_key = name
+        self._render_meta()
+        try:
+            self.show_tab("meta")
+        except Exception:
+            pass
+        return True
+
+    def _settings_payload(self):
+        """settings.json 에 저장할 내용 (크기·위치 + 즐겨찾기 덱)."""
+        data = {"version": 1, "width": self._w, "height": self._h, "x": self._x, "y": self._y}
+        favs = [n for n in (getattr(self, "fav_decks", None) or []) if isinstance(n, str) and n]
+        if favs:
+            data["fav_decks"] = favs[:40]
+        return data
+
     def _render_meta(self):
         d = self.data
         for k, b in self.meta_btns.items():
@@ -2816,16 +3697,25 @@ class OverlayApp:
         self.tier_card_states = []
         all_rows = d.get("META_TIERS", [])
         q = self.meta_query
+        fav_only = bool(getattr(self, "meta_fav_only", False))
         rows = [r for r in all_rows
                 if (self.meta_filter == "ALL" or r.get("tier") == self.meta_filter)
-                and meta_matches(r, q)]
+                and meta_matches(r, q)
+                and (not fav_only or self.is_fav_deck(r.get("name")))]
+        self._render_pinned_decks()
         if rows:
-            tk.Label(self.tier_box, text="%d덱 표시 · 전체 %d덱" % (len(rows), len(all_rows)),
+            cnt_txt = "%d덱 표시 · 전체 %d덱" % (len(rows), len(all_rows))
+            if fav_only:
+                cnt_txt += " · ★ 즐겨찾기만"
+            tk.Label(self.tier_box, text=cnt_txt,
                      bg=BG, fg=DIM, font=self.f_tiny, anchor="w").pack(fill="x", pady=(0, 2))
         for i, r in enumerate(rows):
             self._tier_card(self.tier_box, r, i)
         if not rows:
-            msg = "검색과 일치하는 덱이 없습니다: %s" % q.strip() if str(q or "").strip() else "해당 티어 항목이 없습니다."
+            if fav_only and not (getattr(self, "fav_decks", None) or []):
+                msg = "★ 즐겨찾기 덱이 없습니다. 카드 오른쪽 ☆를 눌러 즐겨찾기에 추가하세요."
+            else:
+                msg = "검색과 일치하는 덱이 없습니다: %s" % q.strip() if str(q or "").strip() else "해당 티어 항목이 없습니다."
             tk.Label(self.tier_box, text=msg, bg=BG, fg=MUTED,
                      font=self.f_small).pack(anchor="w", pady=8)
 
@@ -2859,6 +3749,11 @@ class OverlayApp:
         card.pack(fill="x")
         right = tk.Frame(card, bg=CARD)
         right.pack(side="right", anchor="n", padx=(0, 10), pady=8)
+        fav = self.is_fav_deck(r.get("name"))
+        star = FlatButton(right, "★" if fav else "☆", lambda n=r.get("name"): self._toggle_fav_deck(n),
+                          bg="#3b2f12" if fav else CARD2, fg=GOLD if fav else MUTED,
+                          hover="#4a3a16" if fav else CARD_HOVER, padx=6, pady=1, font=self.f_small)
+        star.pack(anchor="e", pady=(0, 4))
         badge = tk.Label(right, text="주의" if tier == "X" else tier, bg=b_bg, fg=b_fg,
                          font=self.f_bold, padx=9, pady=4)
         badge.pack(anchor="e")
@@ -3310,6 +4205,120 @@ class OverlayApp:
                 self._make_tip_row(body, "TIP", CARD2, ACCENT, tip, "#cfd6e2", bg=CARD,
                                    font=self.f_small).pack(fill="x", pady=1)
 
+    # ------------------------------------------------------------------ augment OCR
+    def _set_ocr_status(self, text, color=None):
+        lbl = getattr(self, "ocr_status", None)
+        if lbl is not None:
+            try:
+                lbl.configure(text=text, fg=color or MUTED)
+            except Exception:
+                pass
+
+    def scan_augments_ocr(self):
+        """현재 화면을 OCR로 읽어 증강체를 매칭한다(Windows 전용 · 非Windows 안내 폴백)."""
+        if getattr(self, "_ocr_busy", False):
+            return False
+        self._ocr_busy = True
+        self._set_ocr_status("화면 OCR 스캔 중... (Windows.Media.Ocr · PowerShell 브리지)", GOLD)
+        if sys.platform != "win32":
+            self._ocr_busy = False
+            self._apply_ocr_result({"ok": False, "text": "", "error": OCR_UNSUPPORTED_MSG % sys.platform})
+            return False
+
+        def work():
+            res = run_screen_ocr()
+            try:
+                self.root.after(0, lambda: self._finish_ocr(res))
+            except Exception:
+                self._finish_ocr(res)
+
+        try:
+            threading.Thread(target=work, daemon=True, name="augment-ocr").start()
+        except Exception as exc:
+            self._ocr_busy = False
+            self._apply_ocr_result({"ok": False, "text": "",
+                                    "error": "OCR 스레드 시작 실패 (%s)" % exc.__class__.__name__})
+            return False
+        return True
+
+    def _finish_ocr(self, res):
+        self._ocr_busy = False
+        return self._apply_ocr_result(res)
+
+    def _apply_ocr_result(self, res):
+        """OCR 결과를 오버레이에 표시하고 매칭 목록을 반환한다."""
+        box = getattr(self, "ocr_box", None)
+        res = res if isinstance(res, dict) else {"ok": False, "error": "OCR 결과 형식 오류"}
+        self.ocr_last_result = res
+        if not res.get("ok"):
+            err = str(res.get("error") or "OCR 실패")
+            self._set_ocr_status("OCR 스캔 실패: " + err, BAD)
+            if box is not None:
+                self._clear(box)
+                lbl = tk.Label(box, text=err, bg=CARD, fg=BAD, font=self.f_small, anchor="w", justify="left")
+                lbl.pack(fill="x")
+                self._wrap_pair(lbl, box, 20)
+            self.ocr_matches = []
+            return []
+        text = str(res.get("text") or "").strip()
+        if not text:
+            msg = "화면에서 글자를 찾지 못했어요. 증강체 이름이 보이게 화면을 띄운 뒤 다시 눌러 주세요."
+            self._set_ocr_status(msg, GOLD)
+            if box is not None:
+                self._clear(box)
+                tk.Label(box, text=msg, bg=CARD, fg=MUTED, font=self.f_small, anchor="w", justify="left").pack(fill="x")
+            self.ocr_matches = []
+            return []
+        augs = self.data.get("AUGMENTS") if isinstance(getattr(self, "data", None), dict) else None
+        if not augs:
+            msg = "증강체 데이터(AUGMENTS 359개)가 데이터 파일에 없어 매칭할 수 없어요."
+            self._set_ocr_status(msg, BAD)
+            if box is not None:
+                self._clear(box)
+                tk.Label(box, text=msg, bg=CARD, fg=BAD, font=self.f_small, anchor="w", justify="left").pack(fill="x")
+            self.ocr_matches = []
+            return []
+        matches = fuzzy_match_augments(text, augs, limit=5)
+        self.ocr_matches = matches
+        if box is not None:
+            self._clear(box)
+        excerpt = " ".join(text.split())[:120]
+        if not matches:
+            msg = "OCR로 읽은 글자에서 등록된 증강체 이름을 찾지 못했어요. (인식 %d자)" % len(text)
+            self._set_ocr_status(msg, GOLD)
+            if box is not None:
+                lbl = tk.Label(box, text="읽은 글자: " + excerpt, bg=CARD, fg=DIM, font=self.f_tiny,
+                               anchor="w", justify="left")
+                lbl.pack(fill="x")
+                self._wrap_pair(lbl, box, 20)
+            return []
+        self._set_ocr_status("증강체 %d개 매칭됨 · 화면 인식 %d자 · 아래 결과를 확인하세요" % (len(matches), len(text)), GOOD)
+        if box is not None:
+            for m in matches:
+                row = tk.Frame(box, bg=CARD2, highlightthickness=1, highlightbackground=BORDER)
+                row.pack(fill="x", pady=2)
+                inner = tk.Frame(row, bg=CARD2)
+                inner.pack(fill="x", padx=8, pady=6)
+                head = tk.Frame(inner, bg=CARD2)
+                head.pack(fill="x")
+                tier = str(m.get("tier") or "-")
+                t_bg = {"S": "#3a1a1a", "A": "#3b2f12", "B": "#132a45"}.get(tier, CARD)
+                t_fg = {"S": BAD, "A": GOLD, "B": ACCENT}.get(tier, MUTED)
+                tk.Label(head, text=tier, bg=t_bg, fg=t_fg, font=self.f_tiny, padx=6, pady=1).pack(side="left")
+                tk.Label(head, text="%s · %s" % (m.get("name", ""), m.get("rarity", "")),
+                         bg=CARD2, fg=TEXT, font=self.f_bold).pack(side="left", padx=(6, 0))
+                tk.Label(head, text="%d%%" % int(round(float(m.get("score", 0)) * 100)),
+                         bg=CARD2, fg=MUTED, font=self.f_tiny).pack(side="right")
+                eff = str(m.get("effect") or "")
+                if len(eff) > 90:
+                    eff = eff[:90] + "…"
+                body_txt = eff + ((" · " + str(m.get("fit"))) if m.get("fit") else "")
+                lbl = tk.Label(inner, text=body_txt, bg=CARD2, fg="#cfd6e2", font=self.f_small,
+                               anchor="w", justify="left")
+                lbl.pack(fill="x", pady=(3, 0))
+                self._wrap_pair(lbl, inner, 20)
+        return matches
+
     # ------------------------------------------------------------------ close
     def close(self):
         try:
@@ -3366,12 +4375,14 @@ def self_test(out_path="tft_overlay_selftest.txt"):
         slam_items = data.get("slam_items", [])
         covered = {slam_pair_key(it.get("a"), it.get("b")) for it in slam_items}
         slam_ok = (len(slam_comps) == 8 and len(slam_items) == 36 and len(covered) == 36)
+        augments = data.get("AUGMENTS", [])
+        aug_ok = isinstance(augments, list) and len(augments) >= 359
         metric_count = sum(1 for t in tiers
                            if isinstance(t.get("avg"), (int, float))
                            and isinstance(t.get("top4"), (int, float))
                            and isinstance(t.get("win"), (int, float)))
         default_ok = bool(tiers) and all(str(t.get("defaultLevel", "")) in tier_level_keys(t) for t in tiers)
-        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s meta_metrics=%d/%d meta_default=%s slam_components=%d slam_items=%d" % (
+        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s meta_metrics=%d/%d meta_default=%s slam_components=%d slam_items=%d augments=%d" % (
             resource_path("tft_data.json"),
             len(data.get("CHAMP_TIPS", {})),
             len(tiers),
@@ -3385,6 +4396,7 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             "OK" if default_ok else "FAIL",
             len(slam_comps),
             len(slam_items),
+            len(augments),
         )
         code = 0
         if not tiers or boards != len(tiers):
@@ -3400,6 +4412,9 @@ def self_test(out_path="tft_overlay_selftest.txt"):
         elif not slam_ok:
             summary = "FAIL slam_components=%d slam_items=%d slam_covered=%d" % (
                 len(slam_comps), len(slam_items), len(covered))
+            code = 1
+        elif not aug_ok:
+            summary = "FAIL augments=%d (expected 359)" % len(augments)
             code = 1
     except Exception as exc:
         summary = "FAIL %r" % (exc,)

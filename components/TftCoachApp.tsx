@@ -43,6 +43,8 @@ type CoachWindow = Window & {
   __TFT_COACH_READY__?: boolean;
   renderSmeechTab?: () => void;
   renderTftGuide?: () => void;
+  renderItemMatrix?: () => void;
+  renderMetaTab?: () => void;
 };
 
 function loadScript(src: string): Promise<void> {
@@ -107,6 +109,8 @@ export default function TftCoachApp() {
     const w = window as CoachWindow;
     if (!ready) return;
     if (tab === "smeech") w.renderSmeechTab?.();
+    if (tab === "meta") w.renderMetaTab?.();
+    if (tab === "items") w.renderItemMatrix?.();
     if (tab === "champions" || tab === "items" || tab === "augments") {
       w.renderTftGuide?.();
     }
@@ -168,6 +172,14 @@ export default function TftCoachApp() {
             <button className="chip" data-sort="top4" type="button">
               순방률순
             </button>
+            <button
+              className="chip"
+              data-sort="bayes"
+              type="button"
+              title="베이지안 보정 점수순 — 소표본은 평균 4.50으로 수축"
+            >
+              보정순
+            </button>
           </div>
           <div className="filter-bar" id="metaFilterBar">
             <button className="chip active" data-val="ALL" type="button">
@@ -188,6 +200,64 @@ export default function TftCoachApp() {
             <button className="chip" data-val="X" type="button">
               주의
             </button>
+          </div>
+          <div className="filter-bar" id="metaQuickBar">
+            <button
+              className="chip"
+              id="metaFavOnlyBtn"
+              type="button"
+              aria-pressed="false"
+            >
+              ★ 즐겨찾기만
+            </button>
+          </div>
+          <div className="meta-recent-row" id="metaRecentRow" />
+          <div className="explorer-box" id="statsExplorer">
+            <div className="explorer-head">
+              Stats Explorer{" "}
+              <span className="explorer-head-sub">
+                챔피언 · 시너지 · 티어 다중 필터 · 베이지안 보정 점수
+              </span>
+            </div>
+            <div className="explorer-grid">
+              <label className="explorer-field">
+                <span>챔피언</span>
+                <select id="statsChamp" defaultValue="">
+                  <option value="">전체 챔피언</option>
+                </select>
+              </label>
+              <label className="explorer-field">
+                <span>시너지</span>
+                <select id="statsSynergy" defaultValue="">
+                  <option value="">전체 시너지</option>
+                </select>
+              </label>
+              <label className="explorer-field">
+                <span>티어</span>
+                <select id="statsTier" defaultValue="ALL">
+                  <option value="ALL">전체 티어</option>
+                  <option value="OP">OP</option>
+                  <option value="S">S</option>
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                  <option value="X">주의</option>
+                </select>
+              </label>
+            </div>
+            <div className="explorer-foot">
+              <span id="statsExplorerInfo">
+                28덱 표시 · 정렬 티어순 · 필터 없음
+              </span>
+              <button className="chip" id="statsResetBtn" type="button">
+                필터 초기화
+              </button>
+            </div>
+            <div className="explorer-note" id="statsExplorerNote">
+              베이지안 보정 점수 = (n × 실측 평균등수 + 20,000 × 4.50) ÷ (n +
+              20,000). n은 데이터의 실측 games(판 수)를 쓰고, 판 수가 없는 덱은
+              10,000판으로 추정한 가정값을 씁니다. 소표본일수록 평균 4.50으로
+              수축합니다.
+            </div>
           </div>
           <div id="metaTierCards" />
         </section>
@@ -490,6 +560,17 @@ export default function TftCoachApp() {
         aria-labelledby="tab-items"
         className={tab === "items" ? undefined : "hidden"}
       >
+        <section className="card">
+          <h2 className="card-title">
+            기본 재료 8×8 조합 치트시트{" "}
+            <span className="meta">8재료 × 8재료 · 36종 완성템</span>
+          </h2>
+          <div className="im-wrap" id="itemMatrix" />
+          <div className="im-info" id="itemMatrixInfo">
+            칸을 누르거나 마우스를 올리면 완성 아이템 이름 · 등급 · 효과가
+            여기에 표시됩니다.
+          </div>
+        </section>
         <section className="card">
           <h2 className="card-title">
             아이템 티어표{" "}

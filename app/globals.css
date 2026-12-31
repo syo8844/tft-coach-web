@@ -1087,3 +1087,68 @@
     .tier-style { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; }
     @media (prefers-color-scheme: dark) { .tier-style { background: #1d4ed8; } }
 
+
+
+/* ── TFTools · metaforge 레퍼런스 통합: 즐겨찾기 · 최근 본 덱 · Stats Explorer · 8×8 조합표 ── */
+.tier-main { display: flex; align-items: stretch; gap: 5px; }
+.tier-main .tier-toggle { flex: 1; min-width: 0; }
+.tier-star { flex: none; width: 46px; min-height: 48px; border: 0; border-radius: 12px; background: var(--fill); color: var(--faint); font-size: 20px; line-height: 1; cursor: pointer; transition: background 140ms ease, color 140ms ease, transform 120ms ease; }
+.tier-star.on { color: #D97706; background: var(--warn-bg); }
+.tier-star:active { transform: scale(.94); }
+.tier-star:focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+.tier-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 8px 2px; min-width: 0; }
+.tier-actions .tier-act { min-height: 34px; padding: 0 10px; font-size: 11.5px; }
+.tier-act-note { font-size: 10.5px; color: var(--faint); }
+.meta-recent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 8px; min-width: 0; }
+.meta-recent-row:empty { display: none; }
+.meta-recent-lbl { font-size: 11px; font-weight: 700; color: var(--quiet); }
+.meta-recent-empty { font-size: 11px; color: var(--faint); }
+.meta-recent-chip { min-height: 34px; padding: 0 10px; font-size: 11.5px; }
+.explorer-box { background: var(--fill); border-radius: 14px; padding: 10px 11px; margin-bottom: 10px; min-width: 0; }
+.explorer-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; font-weight: 800; color: var(--text); margin-bottom: 7px; }
+.explorer-head-sub { font-size: 11px; font-weight: 600; color: var(--quiet); }
+.explorer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 520px) { .explorer-grid { grid-template-columns: 1fr 1fr; } .explorer-grid .explorer-field:last-child { grid-column: 1 / -1; } }
+.explorer-field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 700; color: var(--quiet); min-width: 0; }
+.explorer-field select { width: 100%; min-width: 0; min-height: 40px; border: 1px solid transparent; border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; padding: 0 8px; }
+.explorer-field select:focus-visible { outline: 2px solid #2563EB; outline-offset: 1px; }
+.explorer-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
+.explorer-foot #statsExplorerInfo { font-size: 11.5px; font-weight: 700; color: var(--text); }
+.explorer-foot .chip { min-height: 34px; padding: 0 10px; font-size: 11.5px; }
+.explorer-note { margin-top: 6px; font-size: 10.5px; line-height: 1.4; color: var(--quiet); }
+.tier-m.bayes { background: #ede9fe; color: #5b21b6; }
+.tier-m.bayes b { color: #5b21b6; }
+@media (prefers-color-scheme: dark) { .tier-m.bayes { background: rgb(139 92 246 / .2); color: #c4b5fd; } .tier-m.bayes b { color: #ddd6fe; } }
+.im-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; min-width: 0; margin-bottom: 8px; }
+.im-table { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 3px; }
+.im-table th { font-size: 11px; font-weight: 800; color: var(--quiet); padding: 2px 1px; text-align: center; white-space: nowrap; }
+.im-table th.im-corner { font-size: 10px; }
+.im-rowhead { color: var(--text) !important; font-size: 11.5px !important; text-align: right !important; padding-right: 4px !important; white-space: nowrap; }
+.im-td { padding: 0; }
+.im-cell { width: 100%; min-height: 44px; border: 0; border-radius: 9px; padding: 3px 2px; font: inherit; font-size: 10.5px; font-weight: 800; line-height: 1.15; letter-spacing: -0.04em; color: var(--text); background: var(--fill); cursor: pointer; transition: transform 110ms ease, box-shadow 140ms ease; word-break: keep-all; }
+.im-cell span { display: block; }
+.im-cell:active { transform: scale(.96); }
+.im-cell.selected { box-shadow: inset 0 0 0 2px #2563EB; }
+.im-tS { background: var(--good-bg); color: var(--good); }
+.im-tA { background: rgb(37 99 235 / .12); color: #1D4ED8; }
+.im-tB { background: var(--warn-bg); color: var(--warn); }
+.im-tC { background: var(--fill); color: var(--quiet); }
+@media (prefers-color-scheme: dark) { .im-tA { background: rgb(96 165 250 / .18); color: #93C5FD; } }
+.im-info { background: var(--fill); border-radius: 12px; padding: 9px 11px; font-size: 12px; color: var(--text); min-height: 52px; }
+.im-info-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 3px; }
+.im-info-name { font-size: 14px; font-weight: 800; }
+.im-info-sub { font-size: 11.5px; color: var(--quiet); margin-bottom: 3px; }
+.im-info-note { font-size: 12px; line-height: 1.42; color: var(--text); }
+.im-info-empty { font-size: 11.5px; color: var(--quiet); }
+.tft-toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); max-width: min(88vw, 420px); padding: 10px 14px; border-radius: 12px; background: #111214; color: #fff; font-size: 12.5px; font-weight: 700; text-align: center; opacity: 0; pointer-events: none; transition: opacity 160ms ease, transform 160ms ease; z-index: 1000; box-shadow: 0 6px 20px rgb(0 0 0 / .28); }
+.tft-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.tft-toast.err { background: #B91C1C; }
+
+
+.tft-share-panel { display: none; position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(92vw, 480px); max-height: 70vh; overflow-y: auto; background: var(--card); color: var(--text); border: 1px solid rgb(128 128 128 / .28); border-radius: 14px; padding: 10px 11px; box-shadow: 0 10px 30px rgb(0 0 0 / .3); z-index: 1100; }
+.tft-share-panel.show { display: block; }
+.tft-share-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.tft-share-head strong { font-weight: 800; }
+.tft-share-close { min-height: 34px; padding: 0 10px; font-size: 11.5px; }
+.tft-share-text { width: 100%; min-height: 96px; border: 0; border-radius: 10px; background: var(--fill); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.45; padding: 9px 10px; resize: vertical; -webkit-user-select: text; user-select: text; }
+.tft-share-note { margin-top: 6px; font-size: 11px; color: var(--quiet); }

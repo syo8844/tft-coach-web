@@ -279,6 +279,107 @@
     body.innerHTML = html || `<div class="empty">조건에 맞는 조합이 없어요.</div>`;
   }
 
+  // ------------------------------------------------------------------
+  // 8×8 기본 재료 조합 치트시트 (아이템 탭) — 같은 데이터(ITEMS/COMPS) 재사용
+  // ------------------------------------------------------------------
+  let matrixPinnedKey = null;
+
+  function matrixCellItem(a, b) {
+    if (!COMP_MAP[a] || !COMP_MAP[b]) return null;
+    return LOOKUP[pairKey(a, b)] || null;
+  }
+
+  function buildMatrixCells() {
+    const cells = [];
+    COMPS.forEach((rc) => {
+      COMPS.forEach((cc) => {
+        const item = matrixCellItem(rc.id, cc.id) || null;
+        cells.push({
+          a: rc.id,
+          b: cc.id,
+          aName: rc.name,
+          bName: cc.name,
+          item,
+        });
+      });
+    });
+    return cells;
+  }
+
+  function matrixItemDetailHtml(item, aName, bName) {
+    if (!item) {
+      return `<div class="im-info-empty">${escHtml(aName)} + ${escHtml(bName)} 조합 정보가 없습니다.</div>`;
+    }
+    const tierLabel = item.tier === "S" ? "S · 바로 만들기" : (item.tier === "A" ? "A · 유연한 슬램" : (item.tier === "B" ? "B · 상황 보고" : "C · 놔두기"));
+    return `
+      <div class="im-info-head">
+        <span class="im-info-name">${escHtml(item.name)}</span>
+        <span class="slam-badge ${item.tier}">${tierLabel}</span>
+      </div>
+      <div class="im-info-sub">${escHtml(aName)} + ${escHtml(bName)} · ${escHtml(item.tag)} · 순방 <b>${Number(item.top4).toFixed(1)}%</b> (${Number(item.avg).toFixed(2)}등)</div>
+      <div class="im-info-note">${escHtml(item.note)}</div>`;
+  }
+
+  function escHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function buildMatrixHtml() {
+    const head = `<tr><th class="im-corner" scope="col">재료</th>${COMPS.map((c) => `<th class="im-colhead" scope="col">${escHtml(c.name)}</th>`).join("")}</tr>`;
+    const rows = COMPS.map((rc) => {
+      const cells = COMPS.map((cc) => {
+        const it = matrixCellItem(rc.id, cc.id);
+        const cls = it ? `im-t${escHtml(it.tier)}` : "im-none";
+        const label = it ? `${escHtml(it.name)} · ${escHtml(it.tier)}` : "조합 없음";
+        return `<td class="im-td"><button type="button" class="im-cell ${cls}" data-im-a="${rc.id}" data-im-b="${cc.id}" title="${escHtml(rc.name)} + ${escHtml(cc.name)} → ${label}" aria-label="${escHtml(rc.name)} + ${escHtml(cc.name)} → ${label}"><span>${it ? escHtml(it.name) : "-"}</span></button></td>`;
+      }).join("");
+      return `<tr><th class="im-rowhead" scope="row">${escHtml(rc.name)}</th>${cells}</tr>`;
+    }).join("");
+    return `<table class="im-table" role="grid" aria-label="기본 재료 8×8 조합 치트시트"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function showMatrixCell(cell) {
+    const info = document.getElementById("itemMatrixInfo");
+    if (!info || !cell) return;
+    const a = cell.dataset.imA;
+    const b = cell.dataset.imB;
+    const item = matrixCellItem(a, b);
+    const ca = COMP_MAP[a] || { name: a };
+    const cb = COMP_MAP[b] || { name: b };
+    info.innerHTML = matrixItemDetailHtml(item, ca.name, cb.name);
+    info.classList.add("has-item");
+  }
+
+  function renderItemMatrix() {
+    const host = document.getElementById("itemMatrix");
+    if (!host) return;
+    host.innerHTML = buildMatrixHtml();
+    const info = document.getElementById("itemMatrixInfo");
+    if (info && !info.dataset.ready) {
+      info.dataset.ready = "1";
+      info.innerHTML = `<div class="im-info-empty">칸을 누르거나 마우스를 올리면 완성 아이템 이름 · 등급 · 효과가 여기에 표시됩니다.</div>`;
+    }
+    host.querySelectorAll(".im-cell").forEach((cell) => {
+      const show = () => {
+        host.querySelectorAll(".im-cell.selected").forEach((x) => x.classList.remove("selected"));
+        cell.classList.add("selected");
+        showMatrixCell(cell);
+      };
+      cell.addEventListener("mouseenter", () => {
+        if (!matrixPinnedKey) showMatrixCell(cell);
+      });
+      cell.addEventListener("focus", () => showMatrixCell(cell));
+      cell.addEventListener("click", () => {
+        matrixPinnedKey = pairKey(cell.dataset.imA, cell.dataset.imB);
+        show();
+      });
+    });
+  }
+
   function render() {
     renderCountChips();
     renderSlots();
@@ -329,7 +430,21 @@
       });
     }
     render();
+    renderItemMatrix();
   }
+
+  // 테스트/다른 스크립트에서 재사용할 수 있게 공개 (8×8 조합표 · 36종 데이터)
+  window.TFT_SLAM_API = {
+    components: COMPS,
+    items: ITEMS,
+    tierMeta: TIER_META,
+    pairKey: pairKey,
+    matrixCellItem: matrixCellItem,
+    buildMatrixCells: buildMatrixCells,
+    buildMatrixHtml: buildMatrixHtml,
+    renderItemMatrix: renderItemMatrix,
+  };
+  window.renderItemMatrix = renderItemMatrix;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

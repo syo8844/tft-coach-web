@@ -2053,11 +2053,46 @@
   let smeechBoard = [];
   let smeechSearch = "";
   let metaFilter = "ALL";
-  let metaSort = "tier"; // tier | avg | top4
+  let metaSort = "tier"; // tier | avg | top4 | bayes
   let metaQuery = "";
   let openTierIdx = null;
+  let metaFavOnly = false;
+  let statsChamp = "";
+  let statsSynergy = "";
+  let metaRecent = [];
+  let toastTimer = null;
   const openTierLevels = {};
   const ROLE_LABEL = { tank: "탱커", carry: "메인캐리", sub: "서브딜", sup: "서포터" };
+
+  // ---- Stats Explorer · 베이지안 보정 상수 ----
+  // 표본 수(n)는 메타 데이터의 실측 games(판 수)를 사용한다. games가 없으면 10,000판으로 추정 가정.
+  // 보정 점수 = (n × 실측 평균등수 + 20,000 × 4.50) ÷ (n + 20,000)  → 소표본은 4.50으로 수축
+  const BAYES_PRIOR_MEAN = 4.50;
+  const BAYES_PRIOR_GAMES = 20000;
+  const BAYES_FALLBACK_GAMES = 10000;
+  const TRAIT_ALIASES = {
+    "HEARTSTEEL": ["하트스틸", "Heartsteel"],
+    "K/DA": ["KDA"],
+    "True Damage": ["트루 데미지"],
+    "Ionic Spark": ["아이오닉", "Ionic"],
+    "비치 팝": ["비치팝", "Beach Pop"],
+    "전쟁기계": ["Juggernaut"],
+    "경호대": ["Bodyguard"],
+    "무법자": ["Renegade"],
+    "학살자": ["Slayer"],
+    "신동": ["Prodigy"],
+    "클래식": ["Classical"],
+    "재즈": ["Jazz"],
+    "안무가": ["Choreographer"],
+    "하이퍼팝": ["Hyperpop"],
+    "고풍": ["Gu Feng"],
+    "프론트맨": ["Frontman"],
+    "신속타격대": ["Swiftstriker"],
+    "일류 비트": ["Illbeats"],
+    "펜타킬": ["Pentakill"],
+    "비전 마법사": ["Arcanist"],
+    "재주꾼": ["Trickshot"]
+  };
 
   try {
     const saved = JSON.parse(localStorage.getItem("tft_smeech_board") || "null");
@@ -2067,6 +2102,307 @@
   function saveSmeech() {
     try { localStorage.setItem("tft_smeech_board", JSON.stringify(smeechBoard)); } catch {}
   }
+
+  // ---- 즐겨찾기 (덱별 개별 키로 저장: tft_meta_fav_<idx> = "1") ----
+  const FAV_PREFIX = "tft_meta_fav_";
+  function favKey(idx) { return FAV_PREFIX + idx; }
+  function isFav(idx) {
+    try { return localStorage.getItem(favKey(idx)) === "1"; } catch { return false; }
+  }
+  function setFav(idx, on) {
+    try {
+      if (on) localStorage.setItem(favKey(idx), "1");
+      else localStorage.removeItem(favKey(idx));
+    } catch {}
+  }
+  function favIndices() {
+    const out = [];
+    for (let i = 0; i < META_TIERS.length; i++) if (isFav(i)) out.push(i);
+    return out;
+  }
+
+  // ---- 최근 본 덱 (localStorage tft_meta_recent · 최대 6개) ----
+  const RECENT_KEY = "tft_meta_recent";
+  function loadRecent() {
+    try {
+      const a = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      if (Array.isArray(a)) {
+        const seen = {};
+        return a.filter((n) => Number.isInteger(n) && n >= 0 && n < META_TIERS.length && !seen[n] && (seen[n] = 1))
+          .slice(0, 6);
+      }
+    } catch {}
+    return [];
+  }
+  function saveRecent() {
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(metaRecent)); } catch {}
+  }
+  function pushRecent(idx) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= META_TIERS.length) return;
+    metaRecent = [idx].concat(metaRecent.filter((x) => x !== idx)).slice(0, 6);
+    saveRecent();
+    renderRecentRow();
+  }
+
+  // ---- 베이지안 보정 점수 ----
+  function metaBayes(r) {
+    const avg = Number(r && r.avg);
+    const rawN = Number(r && r.games);
+    const hasN = isFinite(rawN) && rawN > 0;
+    const n = hasN ? rawN : BAYES_FALLBACK_GAMES;
+    if (!isFinite(avg)) {
+      return { score: BAYES_PRIOR_MEAN, avg: BAYES_PRIOR_MEAN, n, estimated: true };
+    }
+    const score = (n * avg + BAYES_PRIOR_GAMES * BAYES_PRIOR_MEAN) / (n + BAYES_PRIOR_GAMES);
+    return { score, avg, n, estimated: !hasN };
+  }
+  function metaBayesScore(r) {
+    return metaBayes(r).score;
+  }
+  function metaBayesHtml(r) {
+    const b = metaBayes(r);
+    const nTxt = b.estimated ? `표본 추정 ${metaGameLabel(b.n)}` : `실측 ${metaGameLabel(b.n)}`;
+    return `<span class="tier-m bayes" title="사전 평균 ${BAYES_PRIOR_MEAN.toFixed(2)} · 사전 강도 ${BAYES_PRIOR_GAMES.toLocaleString()}판 · ${nTxt}">보정 <b>${b.score.toFixed(2)}</b></span>`;
+  }
+
+  // ---- Stats Explorer 필터 도우미 ----
+  function baseUnitName(name) {
+    return String(name || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+  }
+  function deckUnits(r) {
+    const seen = {};
+    const out = [];
+    const boards = [r.board].concat(Object.values(r.levels || {}).map((x) => x && x.board));
+    boards.forEach((b) => (b || []).forEach((u) => {
+      if (!u || !u.name) return;
+      const n = baseUnitName(u.name);
+      if (n && !seen[n]) { seen[n] = 1; out.push(n); }
+    }));
+    return out;
+  }
+  function allDeckChampions() {
+    const seen = {};
+    const out = [];
+    META_TIERS.forEach((r) => deckUnits(r).forEach((n) => {
+      if (!seen[n]) { seen[n] = 1; out.push(n); }
+    }));
+    return out.sort((a, b) => a.localeCompare(b, "ko"));
+  }
+  function traitAliases(t) {
+    return [t].concat(TRAIT_ALIASES[t] || []);
+  }
+  function deckHasTrait(r, trait) {
+    if (!trait) return true;
+    const hay = metaHaystack(r);
+    return traitAliases(trait).some((a) => a && hay.includes(String(a).toLowerCase()));
+  }
+  function deckHasChampion(r, champ) {
+    if (!champ) return true;
+    const c = baseUnitName(champ);
+    if (deckUnits(r).some((n) => n === c || n.includes(c) || c.includes(n))) return true;
+    return metaHaystack(r).includes(c.toLowerCase());
+  }
+  function allDeckTraits() {
+    const out = [];
+    Object.keys(TRAIT_MIN).forEach((t) => {
+      if (META_TIERS.some((r) => deckHasTrait(r, t))) out.push(t);
+    });
+    return out;
+  }
+  function filterMetaDecks(opts) {
+    const o = opts || {};
+    const rawQ = String(o.query || "").trim();
+    const q = rawQ.toLowerCase();
+    const koFromEng = rawQ && /^[a-zA-Z\s]+$/.test(rawQ) ? metaEngToKo(rawQ) : "";
+    const isCho = rawQ && /^[ㄱ-ㅎ\s]+$/.test(rawQ);
+    const out = [];
+    META_TIERS.forEach((r, idx) => {
+      if (o.tier && o.tier !== "ALL" && r.tier !== o.tier) return;
+      if (o.favOnly && !isFav(idx)) return;
+      if (o.champion && !deckHasChampion(r, o.champion)) return;
+      if (o.synergy && !deckHasTrait(r, o.synergy)) return;
+      if (!metaMatches(r, rawQ, q, koFromEng, isCho)) return;
+      out.push({ r, idx, koFromEng });
+    });
+    return out;
+  }
+
+  // ---- 공유용 팀 구성 요약 / 덱 링크 (라이엇 공식 팀 플래너 코드가 아닌 읽기용 텍스트) ----
+  function buildTeamSummary(r) {
+    const lvl = defaultTierLevel(r);
+    const data = tierLevelData(r, lvl);
+    const board = data.board || [];
+    const parts = [];
+    if (typeof r.avg === "number") parts.push(`평균 ${Number(r.avg).toFixed(2)}등`);
+    if (typeof r.top4 === "number") parts.push(`순방 ${r.top4}%`);
+    if (typeof r.win === "number") parts.push(`승률 ${r.win}%`);
+    if (r.games) parts.push(metaGameLabel(r.games));
+    if (r.style) parts.push(`${r.style}${lvl ? " " + lvl + "렙" : ""}`);
+    const lines = [];
+    lines.push(`[TFT 코치 19.2b] ${r.tier === "X" ? "주의" : r.tier} · ${r.name}`);
+    if (parts.length) lines.push(parts.join(" · "));
+    if (board.length) {
+      lines.push(`기물(${lvl ? lvl + "렙" : "최종"}): ` + board.map((u) => `${u.name}(${ROLE_LABEL[u.role] || u.role || ""})`).join(" · "));
+    }
+    const tip = data.tip || r.posTip || "";
+    if (tip) lines.push(`배치 핵심: ${tip}`);
+    if (r.posTip && r.posTip !== tip) lines.push(`운영: ${r.posTip}`);
+    lines.push("※ 읽기용 구성 요약 — 라이엇 공식 TFT 팀 플래너 코드가 아닙니다.");
+    return lines.join("\n");
+  }
+
+  function buildDeckLink(r) {
+    let base = "";
+    try {
+      const loc = window.location || {};
+      const origin = loc.origin && loc.origin !== "null" ? loc.origin : "";
+      if (origin) base = origin + (loc.pathname || "/") + (loc.search || "");
+      else if (loc.href) base = String(loc.href).split("#")[0];
+    } catch {}
+    if (!base) base = "https://tft-coach-kr.vercel.app/";
+    return base.replace(/#.*$/, "") + "#deck=" + encodeURIComponent(r.name);
+  }
+
+  function showToast(msg, isError) {
+    try {
+      let el = document.getElementById("tftToast");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "tftToast";
+        el.className = "tft-toast";
+        document.body.appendChild(el);
+      }
+      el.textContent = msg;
+      el.className = "tft-toast show" + (isError ? " err" : "");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { try { el.className = "tft-toast"; } catch {} }, 2200);
+    } catch {}
+  }
+
+  // 반환: Promise<"clipboard" | "exec" | ""> — 어떤 방식으로 복사됐는지까지 알려 준다
+  function copyTextDetailed(text) {
+    const fallback = () => new Promise((resolve) => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "readonly");
+        if (ta.style) { ta.style.position = "fixed"; ta.style.opacity = "0"; ta.style.left = "-9999px"; }
+        document.body.appendChild(ta);
+        try { ta.focus(); } catch {}
+        try { ta.select(); } catch {}
+        try { if (ta.setSelectionRange) ta.setSelectionRange(0, String(text).length); } catch {}
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch { ok = false; }
+        try { document.body.removeChild(ta); } catch {}
+        resolve(ok ? "exec" : "");
+      } catch { resolve(""); }
+    });
+    try {
+      const clip = (typeof navigator !== "undefined" && navigator.clipboard) ? navigator.clipboard : null;
+      if (clip && typeof clip.writeText === "function") {
+        return Promise.resolve(clip.writeText(text)).then(() => "clipboard").catch(() => fallback());
+      }
+    } catch {}
+    return fallback();
+  }
+
+  function copyText(text) {
+    return copyTextDetailed(text).then((mode) => mode === "clipboard" || mode === "exec");
+  }
+
+  function hideShareFallback() {
+    try {
+      const el = document.getElementById("tierSharePanel");
+      if (!el) return;
+      try { el.classList.remove("show"); el.style.display = "none"; } catch {}
+      if (el.parentNode && el.parentNode.removeChild) el.parentNode.removeChild(el);
+      else if (document.body && document.body.removeChild) document.body.removeChild(el);
+    } catch {}
+  }
+
+  // 미니앱 화면처럼 navigator.clipboard 가 막힌 곳에서는
+  // 글자를 직접 고를 수 있는 패널을 띄워 길게 눌러 복사할 수 있게 한다.
+  function showShareFallback(text, label) {
+    try {
+      let panel = document.getElementById("tierSharePanel");
+      if (!panel) {
+        panel = document.createElement("div");
+        panel.id = "tierSharePanel";
+        panel.className = "tft-share-panel";
+        document.body.appendChild(panel);
+      }
+      panel.innerHTML = "";
+      const head = document.createElement("div");
+      head.className = "tft-share-head";
+      const title = document.createElement("strong");
+      title.textContent = (label || "공유 텍스트") + " · 길게 눌러 전체 선택 → 복사";
+      head.appendChild(title);
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "chip tft-share-close";
+      closeBtn.textContent = "닫기";
+      closeBtn.addEventListener("click", hideShareFallback);
+      head.appendChild(closeBtn);
+      panel.appendChild(head);
+      const area = document.createElement("textarea");
+      area.className = "tft-share-text";
+      area.setAttribute("readonly", "readonly");
+      area.rows = Math.min(12, Math.max(4, String(text).split("\n").length + 1));
+      area.value = String(text);
+      panel.appendChild(area);
+      const note = document.createElement("div");
+      note.className = "tft-share-note";
+      note.textContent = "이 화면에서는 자동 복사가 막혀 있어요. 위 글자를 길게 눌러 전체 선택한 뒤 복사해 주세요.";
+      panel.appendChild(note);
+      try { area.focus(); area.select(); } catch {}
+      panel.style.display = "block";
+      panel.classList.add("show");
+    } catch {}
+  }
+
+  function copyDeckSummary(idx) {
+    const r = META_TIERS[idx];
+    if (!r) return Promise.resolve(false);
+    const text = buildTeamSummary(r);
+    return copyTextDetailed(text).then((mode) => {
+      if (mode === "clipboard") {
+        hideShareFallback();
+        showToast("팀 구성 요약을 복사했어요 · 읽기용 텍스트(공식 코드 아님)", false);
+        return true;
+      }
+      // 미니앱 화면처럼 클립보드가 막힌 곳: 고를 수 있는 글자를 항상 함께 띄운다
+      showShareFallback(text, "팀 구성 요약");
+      if (mode === "exec") {
+        showToast("복사했어요 · 안 되면 아래 글자를 길게 눌러 복사하세요", false);
+        return true;
+      }
+      showToast("자동 복사가 안 돼요 — 아래 글자를 길게 눌러 복사해 주세요", true);
+      return false;
+    });
+  }
+
+  function copyDeckLink(idx) {
+    const r = META_TIERS[idx];
+    if (!r) return Promise.resolve(false);
+    const link = buildDeckLink(r);
+    return copyTextDetailed(link).then((mode) => {
+      if (mode === "clipboard") {
+        hideShareFallback();
+        showToast("덱 바로가기 해시 링크를 복사했어요", false);
+        return true;
+      }
+      showShareFallback(link, "덱 해시 링크");
+      if (mode === "exec") {
+        showToast("링크를 복사했어요 · 안 되면 아래 글자를 길게 눌러 복사하세요", false);
+        return true;
+      }
+      showToast("자동 복사가 안 돼요 — 아래 링크를 길게 눌러 복사해 주세요", true);
+      return false;
+    });
+  }
+
+  metaRecent = loadRecent();
+
 
   function getChamps() {
     return (window.initialData && window.initialData.champion_guide) || [];
@@ -2241,6 +2577,7 @@
       const lv = r.defaultLevel ? `·${r.defaultLevel}렙` : "";
       parts.push(`<span class="tier-style">${metaEsc(r.style)}${lv}</span>`);
     }
+    if (metaSort === "bayes") parts.push(metaBayesHtml(r));
     let tail = "";
     if (r.play !== undefined && r.play !== null) tail += `픽률 ${r.play}/8`;
     if (r.games) tail += (tail ? " · " : "") + metaGameLabel(r.games);
@@ -2324,41 +2661,53 @@
       else { hintEl.style.display = "none"; hintEl.textContent = ""; }
     }
 
-    const rows = META_TIERS
-      .filter((r) => metaFilter === "ALL" || r.tier === metaFilter)
-      .filter((r) => metaMatches(r, rawQ, q, koFromEng, isCho))
-      .slice();
+    const items = filterMetaDecks({
+      tier: metaFilter,
+      query: metaQuery,
+      favOnly: metaFavOnly,
+      champion: statsChamp,
+      synergy: statsSynergy,
+    });
     const rel = {};
-    rows.forEach((r) => { rel[META_TIERS.indexOf(r)] = metaRelScore(r, rawQ, q, koFromEng, isCho); });
+    items.forEach(({ r, idx }) => { rel[idx] = metaRelScore(r, rawQ, q, koFromEng, isCho); });
     const tierCmp = (a, b) => ((META_TIER_ORDER[a.tier] ?? 9) - (META_TIER_ORDER[b.tier] ?? 9)) || (a.avg - b.avg);
     let cmp;
     if (metaSort === "avg") cmp = (a, b) => (a.avg - b.avg) || tierCmp(a, b);
     else if (metaSort === "top4") cmp = (a, b) => (b.top4 - a.top4) || (a.avg - b.avg);
+    else if (metaSort === "bayes") cmp = (a, b) => (metaBayesScore(a) - metaBayesScore(b)) || (a.avg - b.avg);
     else cmp = tierCmp;
-    rows.sort((a, b) => {
-      const ra = rel[META_TIERS.indexOf(a)], rb = rel[META_TIERS.indexOf(b)];
+    items.sort((A, B) => {
+      const ra = rel[A.idx], rb = rel[B.idx];
       if (ra !== rb) return ra - rb;
-      return cmp(a, b);
+      return cmp(A.r, B.r);
     });
 
-    const countHtml = `<div class="meta-count" id="metaCount">${rows.length}덱 표시 <span>· 전체 ${META_TIERS.length}덱</span>${koFromEng ? ` · 영타→한글 "${metaEsc(koFromEng)}"` : ""}</div>`;
-    const cardsHtml = rows.map((r) => {
-      const idx = META_TIERS.indexOf(r);
+    const countHtml = `<div class="meta-count" id="metaCount">${items.length}덱 표시 <span>· 전체 ${META_TIERS.length}덱</span>${metaFavOnly ? " · ★ 즐겨찾기만" : ""}${koFromEng ? ` · 영타→한글 "${metaEsc(koFromEng)}"` : ""}</div>`;
+    const cardsHtml = items.map(({ r, idx }) => {
       const cls = META_TIER_CLS[r.tier] || "C";
       const open = openTierIdx === idx;
-      return `<div class="tier-card${open ? " open" : ""}" data-tier-idx="${idx}">
-        <button class="slam-trow tier-toggle" type="button" aria-expanded="${open ? "true" : "false"}" aria-controls="tierBoard-${idx}">
-          <div style="min-width:0;flex:1">
-            <div class="slam-tname">${r.name}<span class="tier-cue">배치도 ${open ? "▲" : "▼"}</span></div>
-            <div class="slam-tdesc">${r.desc}</div>
-            ${metaMetricsHtml(r)}
-          </div>
-          <span class="slam-badge ${cls}">${r.tier === "X" ? "주의" : r.tier}</span>
-        </button>
+      const fav = isFav(idx);
+      return `<div class="tier-card${open ? " open" : ""}" data-tier-idx="${idx}" id="deck-${idx}">
+        <div class="tier-main">
+          <button class="slam-trow tier-toggle" type="button" aria-expanded="${open ? "true" : "false"}" aria-controls="tierBoard-${idx}">
+            <div style="min-width:0;flex:1">
+              <div class="slam-tname">${r.name}<span class="tier-cue">배치도 ${open ? "▲" : "▼"}</span></div>
+              <div class="slam-tdesc">${r.desc}</div>
+              ${metaMetricsHtml(r)}
+            </div>
+            <span class="slam-badge ${cls}">${r.tier === "X" ? "주의" : r.tier}</span>
+          </button>
+          <button class="tier-star${fav ? " on" : ""}" type="button" data-fav-idx="${idx}" aria-pressed="${fav ? "true" : "false"}" aria-label="${metaEsc(r.name)} 즐겨찾기" title="${fav ? "즐겨찾기 해제" : "즐겨찾기"}">${fav ? "★" : "☆"}</button>
+        </div>
+        <div class="tier-actions">
+          <button class="chip tier-act" type="button" data-share-idx="${idx}">📋 팀 구성 요약 복사</button>
+          <button class="chip tier-act" type="button" data-link-idx="${idx}">🔗 덱 해시 링크 복사</button>
+          <span class="tier-act-note">Riot 공식 팀 코드 아님 · 읽기용 요약 텍스트</span>
+        </div>
         ${tierBoardHtml(r, idx)}
       </div>`;
     }).join("");
-    listEl.innerHTML = countHtml + (cardsHtml || `<div class="empty" style="padding:14px">검색 결과가 없어요. 다른 챔피언·시너지로 검색해 보세요.</div>`);
+    listEl.innerHTML = countHtml + (cardsHtml || `<div class="empty" style="padding:14px">조건에 맞는 덱이 없어요. 다른 챔피언·시너지로 검색하거나 필터를 풀어 보세요.</div>`);
 
     listEl.querySelectorAll(".tier-toggle").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2375,6 +2724,30 @@
           if (cue) cue.textContent = on ? "배치도 ▲" : "배치도 ▼";
         });
         openTierIdx = willOpen ? idx : null;
+        if (willOpen) pushRecent(idx);
+      });
+    });
+
+    // ★ 즐겨찾기 토글 (per-deck localStorage 키)
+    listEl.querySelectorAll(".tier-star").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        toggleFav(Number(btn.dataset.favIdx), btn);
+      });
+    });
+
+    // 공유용 요약/링크 복사
+    listEl.querySelectorAll("[data-share-idx]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        copyDeckSummary(Number(btn.dataset.shareIdx));
+      });
+    });
+    listEl.querySelectorAll("[data-link-idx]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        copyDeckLink(Number(btn.dataset.linkIdx));
       });
     });
 
@@ -2400,9 +2773,149 @@
       });
     });
 
+    populateExplorerOptions();
+    syncQuickUI();
+    renderRecentRow();
+    updateExplorerInfo(items.length);
+
     tipEl.innerHTML = META_TIPS.map((x) => `
       <div class="slam-seq"><b>${x.t}</b> · ${x.d}</div>
     `).join("");
+  }
+
+  // ---- 즐겨찾기 토글 ----
+  function toggleFav(idx, btn) {
+    if (!META_TIERS[idx]) return;
+    const on = !isFav(idx);
+    setFav(idx, on);
+    if (btn) {
+      btn.classList.toggle("on", on);
+      btn.textContent = on ? "★" : "☆";
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.setAttribute("title", on ? "즐겨찾기 해제" : "즐겨찾기");
+    }
+    showToast(on ? "즐겨찾기에 추가했어요" : "즐겨찾기에서 뺐어요", false);
+    if (metaFavOnly) {
+      renderMeta();
+    } else {
+      const n = filterMetaDecks({ tier: metaFilter, query: metaQuery, favOnly: metaFavOnly, champion: statsChamp, synergy: statsSynergy }).length;
+      updateExplorerInfo(n);
+    }
+  }
+
+  // ---- Stats Explorer UI 도우미 ----
+  function setTierFilter(val) {
+    metaFilter = val || "ALL";
+    document.querySelectorAll("#metaFilterBar .chip").forEach((x) => {
+      x.classList.toggle("active", (x.dataset.val || "ALL") === metaFilter);
+    });
+    const sel = document.getElementById("statsTier");
+    if (sel) sel.value = metaFilter;
+  }
+
+  function syncQuickUI() {
+    const favBtn = document.getElementById("metaFavOnlyBtn");
+    if (favBtn) {
+      favBtn.classList.toggle("active", !!metaFavOnly);
+      favBtn.setAttribute("aria-pressed", metaFavOnly ? "true" : "false");
+    }
+    const cb = document.getElementById("statsChamp");
+    if (cb) cb.value = statsChamp || "";
+    const sb = document.getElementById("statsSynergy");
+    if (sb) sb.value = statsSynergy || "";
+    const st = document.getElementById("statsTier");
+    if (st) st.value = metaFilter || "ALL";
+  }
+
+  function populateExplorerOptions() {
+    const champSel = document.getElementById("statsChamp");
+    if (champSel && !champSel.dataset.populated) {
+      champSel.innerHTML = `<option value="">전체 챔피언</option>` +
+        allDeckChampions().map((n) => `<option value="${metaEsc(n)}">${metaEsc(n)}</option>`).join("");
+      champSel.dataset.populated = "1";
+    }
+    const synSel = document.getElementById("statsSynergy");
+    if (synSel && !synSel.dataset.populated) {
+      synSel.innerHTML = `<option value="">전체 시너지</option>` +
+        allDeckTraits().map((n) => `<option value="${metaEsc(n)}">${metaEsc(n)}</option>`).join("");
+      synSel.dataset.populated = "1";
+    }
+  }
+
+  function updateExplorerInfo(shown) {
+    const el = document.getElementById("statsExplorerInfo");
+    if (!el) return;
+    const active = [];
+    if (metaFilter !== "ALL") active.push(`티어 ${metaFilter === "X" ? "주의" : metaFilter}`);
+    if (statsChamp) active.push(`챔피언 ${statsChamp}`);
+    if (statsSynergy) active.push(`시너지 ${statsSynergy}`);
+    if (metaFavOnly) active.push("즐겨찾기만");
+    if (metaQuery.trim()) active.push(`검색 "${metaQuery.trim()}"`);
+    const sortTxt = metaSort === "bayes" ? "베이즈 보정순" : (metaSort === "avg" ? "평균등수순" : (metaSort === "top4" ? "순방률순" : "티어순"));
+    el.textContent = `${shown}덱 표시 · 정렬 ${sortTxt}` + (active.length ? ` · 필터: ${active.join(" / ")}` : " · 필터 없음");
+  }
+
+  function renderRecentRow() {
+    const el = document.getElementById("metaRecentRow");
+    if (!el) return;
+    if (!metaRecent.length) {
+      el.innerHTML = `<span class="meta-recent-empty">최근 본 덱 없음 — 카드를 눌러 배치도를 열면 여기에 쌓여요.</span>`;
+      return;
+    }
+    el.innerHTML = `<span class="meta-recent-lbl">최근 본 덱</span>` + metaRecent.map((idx) => {
+      const r = META_TIERS[idx];
+      if (!r) return "";
+      const short = String(r.name).replace(/\s*\(.*\)\s*$/, "");
+      return `<button type="button" class="chip meta-recent-chip" data-recent-idx="${idx}">${metaEsc(short)}</button>`;
+    }).join("");
+    el.querySelectorAll("[data-recent-idx]").forEach((b) => {
+      b.addEventListener("click", () => openDeck(Number(b.dataset.recentIdx)));
+    });
+  }
+
+  function resetMetaFilters() {
+    metaFilter = "ALL";
+    statsChamp = "";
+    statsSynergy = "";
+    metaFavOnly = false;
+    metaQuery = "";
+    const inp = document.getElementById("metaSearch");
+    if (inp) inp.value = "";
+    setTierFilter("ALL");
+    syncQuickUI();
+  }
+
+  function openDeck(idx) {
+    const r = META_TIERS[idx];
+    if (!r) return;
+    const visible = filterMetaDecks({
+      tier: metaFilter, query: metaQuery, favOnly: metaFavOnly,
+      champion: statsChamp, synergy: statsSynergy,
+    }).some((x) => x.idx === idx);
+    if (!visible) resetMetaFilters();
+    openTierIdx = idx;
+    renderMeta();
+    pushRecent(idx);
+    try {
+      const card = document.querySelector(`.tier-card[data-tier-idx="${idx}"]`);
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } catch {}
+  }
+
+  function applyHashDeck() {
+    try {
+      const h = String((window.location && window.location.hash) || "");
+      const m = h.match(/deck=([^&]+)/);
+      if (!m) return false;
+      const name = decodeURIComponent(m[1]);
+      const idx = META_TIERS.findIndex((r) => r.name === name);
+      if (idx < 0) return false;
+      resetMetaFilters();
+      openTierIdx = idx;
+      renderMeta();
+      pushRecent(idx);
+      return true;
+    } catch { return false; }
   }
 
   function renderSmeech() {
@@ -2507,9 +3020,7 @@
   function init() {
     document.querySelectorAll("#metaFilterBar .chip").forEach((ch) => {
       ch.addEventListener("click", () => {
-        document.querySelectorAll("#metaFilterBar .chip").forEach((x) => x.classList.remove("active"));
-        ch.classList.add("active");
-        metaFilter = ch.dataset.val;
+        setTierFilter(ch.dataset.val || "ALL");
         renderMeta();
       });
     });
@@ -2528,6 +3039,44 @@
         renderMeta();
       });
     }
+    // ---- Stats Explorer 컨트롤 ----
+    const statsChampEl = document.getElementById("statsChamp");
+    if (statsChampEl) {
+      statsChampEl.addEventListener("change", () => {
+        statsChamp = statsChampEl.value || "";
+        renderMeta();
+      });
+    }
+    const statsSynergyEl = document.getElementById("statsSynergy");
+    if (statsSynergyEl) {
+      statsSynergyEl.addEventListener("change", () => {
+        statsSynergy = statsSynergyEl.value || "";
+        renderMeta();
+      });
+    }
+    const statsTierEl = document.getElementById("statsTier");
+    if (statsTierEl) {
+      statsTierEl.addEventListener("change", () => {
+        setTierFilter(statsTierEl.value || "ALL");
+        renderMeta();
+      });
+    }
+    const statsReset = document.getElementById("statsResetBtn");
+    if (statsReset) {
+      statsReset.addEventListener("click", () => {
+        resetMetaFilters();
+        renderMeta();
+      });
+    }
+    const favOnlyBtn = document.getElementById("metaFavOnlyBtn");
+    if (favOnlyBtn) {
+      favOnlyBtn.addEventListener("click", () => {
+        metaFavOnly = !metaFavOnly;
+        syncQuickUI();
+        renderMeta();
+      });
+    }
+    try { window.addEventListener("hashchange", () => { applyHashDeck(); }); } catch {}
     const smSearch = document.getElementById("smeechSearch");
     if (smSearch) {
       smSearch.addEventListener("input", () => {
@@ -2553,9 +3102,51 @@
     }
     renderMeta();
     renderSmeech();
+    applyHashDeck();
   }
 
   window.renderSmeechTab = renderSmeech;
+  window.renderMetaTab = renderMeta;
+  window.TFT_META_API = {
+    tiers: META_TIERS,
+    BAYES_PRIOR_MEAN: BAYES_PRIOR_MEAN,
+    BAYES_PRIOR_GAMES: BAYES_PRIOR_GAMES,
+    BAYES_FALLBACK_GAMES: BAYES_FALLBACK_GAMES,
+    metaBayes: metaBayes,
+    metaBayesScore: metaBayesScore,
+    filterMetaDecks: filterMetaDecks,
+    buildTeamSummary: buildTeamSummary,
+    buildDeckLink: buildDeckLink,
+    copyText: copyText,
+    copyDeckSummary: copyDeckSummary,
+    copyDeckLink: copyDeckLink,
+    showShareFallback: showShareFallback,
+    hideShareFallback: hideShareFallback,
+    showToast: showToast,
+    isFav: isFav,
+    setFav: setFav,
+    toggleFav: toggleFav,
+    favIndices: favIndices,
+    pushRecent: pushRecent,
+    loadRecent: loadRecent,
+    allDeckChampions: allDeckChampions,
+    allDeckTraits: allDeckTraits,
+    deckHasTrait: deckHasTrait,
+    deckHasChampion: deckHasChampion,
+    openDeck: openDeck,
+    applyHashDeck: applyHashDeck,
+    renderMeta: renderMeta,
+    getState: () => ({ metaFilter, metaSort, metaQuery, metaFavOnly, statsChamp, statsSynergy, openTierIdx, metaRecent: metaRecent.slice() }),
+    setState: (o) => {
+      if (!o) return;
+      if (o.metaFilter !== undefined) metaFilter = o.metaFilter;
+      if (o.metaSort !== undefined) metaSort = o.metaSort;
+      if (o.metaQuery !== undefined) metaQuery = o.metaQuery;
+      if (o.metaFavOnly !== undefined) metaFavOnly = o.metaFavOnly;
+      if (o.statsChamp !== undefined) statsChamp = o.statsChamp;
+      if (o.statsSynergy !== undefined) statsSynergy = o.statsSynergy;
+    },
+  };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
   } else {
