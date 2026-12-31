@@ -155,7 +155,7 @@ const SLAM = sandbox.TFT_SLAM_API;
 const AUG = sandbox.AUGMENTS_DATA;
 
 // ---------------------------------------------------------------------------
-// 1) 데이터 회귀 (28덱 · 112레벨 보드 · 359증강 · 36슬램)
+// 1) 데이터 회귀 (28덱 · 112레벨 보드 · 359증강 · 36초반템)
 // ---------------------------------------------------------------------------
 {
   check("augments.js: 증강체 359개 로드", Array.isArray(AUG) && AUG.length === 359, AUG && AUG.length);
@@ -389,6 +389,28 @@ const AUG = sandbox.AUGMENTS_DATA;
     check(`${label} 마크업: Stats Explorer 챔피언/시너지/티어 셀렉트`, html.includes('id="statsChamp"') && html.includes('id="statsSynergy"') && html.includes('id="statsTier"'));
     check(`${label} 마크업: 베이지안 가정 문구`, html.includes("10,000판으로 추정한 가정값") && html.includes("평균 4.50으로"));
     check(`${label} 마크업: 8×8 조합표 컨테이너`, html.includes('id="itemMatrix"') && html.includes('id="itemMatrixInfo"'));
+    // 탭 개명: 슬램 → 초반템 (내부 id/data-tab="slam"은 유지)
+    check(`${label} 마크업: 탭 라벨 '초반템' (data-tab="slam")`, /data-tab="slam"[^>]*>\s*초반템\s*</.test(html) || /label: "초반템"/.test(html));
+    check(`${label} 마크업: 사용자에게 보이는 '슬램' 문자열 없음`, !html.includes("슬램") && !html.includes("초반 슬램"));
+    check(`${label} 마크업: 36종 초반템 티어표 제목`, html.includes("36종 초반템 티어표"));
+    // 메타 티어 필터 칩 6개(전체·OP·S·A·B·주의) 전부 마크업에 존재
+    for (const [val, text] of [["ALL", "전체"], ["OP", "OP"], ["S", "S"], ["A", "A"], ["B", "B"], ["X", "주의"]]) {
+      const re = new RegExp(`data-val="${val}"[^>]*>\\s*${text}\\s*<`);
+      check(`${label} 마크업: 메타 티어 필터 칩 data-val="${val}" (${text})`, re.test(html));
+    }
+    // 필터 바는 가로 스크롤이 아니라 줄바꿈(flex-wrap: wrap)으로 모든 칩이 한눈에 보여야 함
+    const cssBlock = label === "웹"
+      ? fs.readFileSync(path.join(ROOT, "app", "globals.css"), "utf8")
+      : html;
+    const fb = cssBlock.match(/\.filter-bar\s*\{([^}]*)\}/);
+    check(`${label} CSS: .filter-bar 줄바꿈(flex-wrap: wrap) — 가로 잘림 없음`,
+      !!fb && /flex-wrap:\s*wrap/.test(fb[1]) && !/overflow-x:\s*auto/.test(fb[1]), fb ? fb[1].replace(/\s+/g, " ").trim() : "no .filter-bar rule");
+  }
+  // 메타 티어 필터 data-val 별 덱 개수 (데이터 기준: OP 2 · S 6 · A 7 · B 9 · 주의 4 · 전체 28)
+  const tierCounts = { ALL: 28, OP: 2, S: 6, A: 7, B: 9, X: 4 };
+  for (const [val, want] of Object.entries(tierCounts)) {
+    const got = META.filterMetaDecks({ tier: val }).length;
+    check(`메타 티어 필터: tier=${val} → ${want}덱`, got === want, got);
   }
   const webMeta = fs.readFileSync(path.join(PUBLIC_DIR, "meta.js"), "utf8");
   const webSlam = fs.readFileSync(path.join(PUBLIC_DIR, "slam.js"), "utf8");

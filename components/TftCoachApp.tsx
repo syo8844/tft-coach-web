@@ -15,7 +15,7 @@ type TabId =
 const TABS: { id: TabId; label: string }[] = [
   { id: "meta", label: "메타" },
   { id: "smeech", label: "스미치" },
-  { id: "slam", label: "슬램" },
+  { id: "slam", label: "초반템" },
   { id: "champions", label: "챔피언" },
   { id: "items", label: "아이템" },
   { id: "augments", label: "증강체" },
@@ -26,7 +26,7 @@ const TABS: { id: TabId; label: string }[] = [
  * 정적 데이터 스크립트 (순서 중요)
  * 1) data.js      — 챔피언 94기 · 아이템 28종 · 메타 조합 (app.py에서 추출)
  * 2) augments.js  — 증강체 359개
- * 3) slam.js      — 2~6재료 슬램 조합/순열 계산기 + 36종 티어표
+ * 3) slam.js      — 2~6재료 초반템 조합/순열 계산기 + 36종 티어표
  * 4) meta.js      — 19.2b 메타 티어표 + 스미치 9시너지 계산기 + 챔피언 꿀팁
  * 5) app.js       — 챔피언/아이템/증강체 도감 렌더링 (한글 · 초성 · 영타 검색)
  */
@@ -333,7 +333,7 @@ export default function TftCoachApp() {
         </section>
       </main>
 
-      {/* ── 초반 2~6재료 슬램 조합/순열 계산기 + 36종 티어표 ── */}
+      {/* ── 초반 2~6재료 초반템 조합/순열 계산기 + 36종 티어표 ── */}
       <main
         id="pane-slam"
         role="tabpanel"
@@ -416,7 +416,7 @@ export default function TftCoachApp() {
             </button>
           </div>
           <div className="slam-warn">
-            뒤집개 · 프라이팬은 절대 초반 슬램 금지! 상징·전략가 템용으로 무조건
+            뒤집개 · 프라이팬은 절대 초반템 금지! 상징·전략가 템용으로 무조건
             아끼세요.
           </div>
         </section>
@@ -453,7 +453,7 @@ export default function TftCoachApp() {
 
         <section className="card">
           <h2 className="card-title">
-            36종 초반 슬램 티어표{" "}
+            36종 초반템 티어표{" "}
             <span className="meta">세트 19 · 12/31</span>
           </h2>
           <input

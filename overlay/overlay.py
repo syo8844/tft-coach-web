@@ -8,7 +8,7 @@ TFT Coach Overlay (무료 파이썬 투명 오버레이 · 19.2b)
   2초마다 읽어 게임 상태를 표시 (self-signed 인증서 무시, 읽기 전용, 외부 전송 없음)
   * TFT에서는 2999 API가 404/미지원인 경우가 많아, 실패 원인을 한 줄로 표시하고
     LeagueClientUx lockfile 기반 LCU(gameflow-phase/session) 보조 감지로 게임 진행 여부를 확인
-- 4개 탭: 실시간/스미치 계산기 · 메타 19.2b(레벨별 6/7/8/9렙 배치도) · 슬램 계산기 · 삼신기/경고
+- 4개 탭: 실시간/스미치 계산기 · 메타 19.2b(레벨별 6/7/8/9렙 배치도) · 초반템 계산기 · 삼신기/경고
 - F8(전역 단축키, Windows) 또는 'F8 숨김' 버튼으로 표시/숨김
 - 크기 조절: 헤더 2줄의 소/중/대 프리셋 · −/+ · Ctrl+휠 · 테두리/◢ 그립 드래그 · 마지막 크기·위치 기억
 - 듀얼 모니터: 가상 화면 + 모니터별 작업 영역(rcWork) 기준 복원·클램프, 2대 이상이면 헤더에 'M1→2' 모니터 이동 버튼
@@ -499,7 +499,7 @@ def meta_metric_text(r):
 
 
 # ----------------------------------------------------------------------------
-# Slam calculator helpers (2~6 재료 조합 ₙC₂ · 순열 ₙP₂)
+# 초반템(Slam) calculator helpers (2~6 재료 조합 ₙC₂ · 순열 ₙP₂)
 # ----------------------------------------------------------------------------
 SLAM_TIER_ORDER = {"S": 0, "A": 1, "B": 2, "C": 3}
 SUB_DIGITS = {"0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
@@ -2317,7 +2317,7 @@ class OverlayApp:
         tabbar.pack(fill="x")
         self.tabbar = tabbar
         self.tab_btns = {}
-        for i, (key, label) in enumerate((("live", "실시간"), ("meta", "메타"), ("slam", "슬램"), ("tips", "삼신기"))):
+        for i, (key, label) in enumerate((("live", "실시간"), ("meta", "메타"), ("slam", "초반템"), ("tips", "삼신기"))):
             tb = TabButton(tabbar, label, lambda k=key: self.show_tab(k), self.f_bold)
             tb.grid(row=0, column=i, sticky="ew", padx=1)
             tabbar.grid_columnconfigure(i, weight=1, uniform="tabs")
@@ -2574,7 +2574,7 @@ class OverlayApp:
 
         hrow = tk.Frame(sm, bg=BG)
         hrow.pack(fill="x", padx=(0, 6), pady=(6, 0))
-        tk.Label(hrow, text="초반 슬램 계산기", bg=BG, fg=TEXT, font=self.f_h2).pack(side="left")
+        tk.Label(hrow, text="초반템 계산기", bg=BG, fg=TEXT, font=self.f_h2).pack(side="left")
         FlatButton(hrow, "초기화", self.reset_slam, bg=CARD, fg=MUTED, hover=CARD2,
                    padx=8, pady=3, font=self.f_small).pack(side="right")
 
@@ -2618,7 +2618,7 @@ class OverlayApp:
         self.slam_res_box.pack(fill="x", padx=(0, 6), pady=(0, 0))
 
         tk.Frame(sm, bg=BORDER, height=1).pack(fill="x", padx=(0, 6), pady=(10, 8))
-        tk.Label(sm, text="슬램 티어표 (36종)", bg=BG, fg=TEXT, font=self.f_bold,
+        tk.Label(sm, text="초반템 티어표 (36종)", bg=BG, fg=TEXT, font=self.f_bold,
                  anchor="w").pack(fill="x", padx=(0, 6))
         self.slam_tier_box = tk.Frame(sm, bg=BG)
         self.slam_tier_box.pack(fill="x", padx=(0, 6), pady=(4, 12))
@@ -4370,7 +4370,7 @@ def self_test(out_path="tft_overlay_selftest.txt"):
                 if len(b) != int(k):
                     levels_ok = False
                 level_count += 1
-        # 슬램 데이터 검증: 재료 8종 · 완성 아이템 36종 · 36조합 모두 커버
+        # 초반템 데이터 검증: 재료 8종 · 완성 아이템 36종 · 36조합 모두 커버
         slam_comps = data.get("slam_components", [])
         slam_items = data.get("slam_items", [])
         covered = {slam_pair_key(it.get("a"), it.get("b")) for it in slam_items}

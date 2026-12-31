@@ -17,8 +17,8 @@ const FEATURES: { title: string; body: string }[] = [
     body: "보드 기물을 누르면 고유 특성 제외 9시너지 활성 여부를 실시간으로 계산하고, 가장 싼 연결 기물을 자동 추천합니다.",
   },
   {
-    title: "초반 2~6재료 슬램 조합·순열 티어표",
-    body: "8재료 36종 조합의 초반 슬램 티어(S/A/B/C)를 보여 주고, 재료 2~6개를 고르면 가능한 조합 순위와 남은 재료 킵 순서를 계산합니다.",
+    title: "초반 2~6재료 초반템 조합·순열 티어표",
+    body: "8재료 36종 조합의 초반템 티어(S/A/B/C)를 보여 주고, 재료 2~6개를 고르면 가능한 조합 순위와 남은 재료 킵 순서를 계산합니다.",
   },
   {
     title: `챔피언 ${DATA_COUNTS.champions}기 도감`,
@@ -68,7 +68,7 @@ export default function HomePage() {
             증강체 <b>{DATA_COUNTS.augments}개</b>
           </span>
           <span className="hero-stat">
-            슬램 <b>{DATA_COUNTS.slamItems}종</b>
+            초반템 <b>{DATA_COUNTS.slamItems}종</b>
           </span>
           <span className="hero-stat">
             스미치 <b>9시너지 계산기</b>
@@ -97,7 +97,7 @@ export default function HomePage() {
         <p className="riot-disclaimer">{RIOT_DISCLAIMER}</p>
         <p className="footer-meta">
           데이터 기준: 시즌 19 · 패치 {DATA_PATCH} · 챔피언 {DATA_COUNTS.champions}기 ·
-          증강체 {DATA_COUNTS.augments}개 · 슬램 {DATA_COUNTS.slamItems}종 · 비공식 팬
+          증강체 {DATA_COUNTS.augments}개 · 초반템 {DATA_COUNTS.slamItems}종 · 비공식 팬
           도구
         </p>
       </footer>

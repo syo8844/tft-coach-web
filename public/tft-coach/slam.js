@@ -22,11 +22,11 @@
     glove: "초밥에서 <b>장갑(도장)·조끼(굳심)·대검(무대)·지팡이(보건)</b> 노리기"
   };
 
-  // metabot.gg 세트 19 (2026-12-31 기준) 순방률·평균 등수 + 초반 슬램 티어
+  // metabot.gg 세트 19 (2026-12-31 기준) 순방률·평균 등수 + 초반템 티어
   const ITEMS = [
-    { a: "glove", b: "glove", name: "도적의 장갑", tier: "S", act: "바로 만들기", top4: 63.0, avg: 3.81, tag: "만능", note: "어느 덱 2성 기물에 줘도 초반 캐리! 장갑 2개면 고민 없이 슬램." },
+    { a: "glove", b: "glove", name: "도적의 장갑", tier: "S", act: "바로 만들기", top4: 63.0, avg: 3.81, tag: "만능", note: "어느 덱 2성 기물에 줘도 초반 캐리! 장갑 2개면 고민 없이 초반템." },
     { a: "rod", b: "cloak", name: "이온 충격기", tier: "S", act: "바로 만들기", top4: 63.0, avg: 3.82, tag: "AP 마저깎", note: "초반 최강 마저깎+딜. 스킬 마저깎 보유 덱과 중복만 주의." },
-    { a: "vest", b: "glove", name: "굳건한 심장", tier: "S", act: "바로 만들기", top4: 62.1, avg: 3.89, tag: "탱커 만능", note: "보호막/체력 탱커 모두 최상급! 초반 탱템 1순위 슬램." },
+    { a: "vest", b: "glove", name: "굳건한 심장", tier: "S", act: "바로 만들기", top4: 62.1, avg: 3.89, tag: "탱커 만능", note: "보호막/체력 탱커 모두 최상급! 초반 탱템 1순위 초반템." },
     { a: "belt", b: "cloak", name: "저녁갑주", tier: "S", act: "바로 만들기", top4: 61.9, avg: 3.88, tag: "AD 방깎", note: "초반 앞라인+방깎 1티어. 나중에 라위 만들면 중복 주의." },
     { a: "vest", b: "vest", name: "덤불 조끼", tier: "S", act: "바로 만들기", top4: 61.8, avg: 3.92, tag: "물리 탱커", note: "AD 많은 로비에서 앞라인 체력 방어 최고." },
     { a: "cloak", b: "tear", name: "적응형 투구", tier: "S", act: "바로 만들기", top4: 61.5, avg: 3.91, tag: "탱커/마나", note: "앞라인·뒷라인 둘 다 줄 수 있는 숨은 유연성 1티어!" },
@@ -54,7 +54,7 @@
     { a: "bow", b: "vest", name: "거인의 결의", tier: "B", act: "상황 보고", top4: 58.8, avg: 4.04, tag: "브루저", note: "잭스·그레이브즈·야스오 등 근접 전사 확정 시." },
     { a: "bow", b: "glove", name: "최후의 속삭임", tier: "B", act: "상황 보고", top4: 58.6, avg: 4.05, tag: "AD 방깎", note: "AD 덱 핵심이지만 저녁갑주와 방깎 중복 주의!" },
     { a: "belt", b: "belt", name: "워모그의 갑옷", tier: "B", act: "상황 보고", top4: 56.3, avg: 4.17, tag: "체력 탱커", note: "초반엔 무난하지만 허리띠 2개를 태불망·저녁갑주로 쓰는 게 더 좋음." },
-    { a: "belt", b: "tear", name: "정령의 형상", tier: "B", act: "상황 보고", top4: 56.2, avg: 4.18, tag: "체력 회복", note: "나서스·탱커 덱엔 좋지만 초반 단일 슬램은 저녁갑주/수맹보다 약함." },
+    { a: "belt", b: "tear", name: "정령의 형상", tier: "B", act: "상황 보고", top4: 56.2, avg: 4.18, tag: "체력 회복", note: "나서스·탱커 덱엔 좋지만 초반 단일 초반템은 저녁갑주/수맹보다 약함." },
     { a: "sword", b: "tear", name: "쇼진의 창", tier: "B", act: "상황 보고", top4: 55.3, avg: 4.21, tag: "마나 캐리", note: "아리·세라핀·자야 등 범용성 최고! 단독 1템 캐리력은 보통." },
     { a: "rod", b: "bow", name: "구인수의 격노검", tier: "B", act: "상황 보고", top4: 53.7, avg: 4.26, tag: "공속 캐리", note: "징크스·케일·카이사·직스 핵심! 방향 못 잡으면 순방률 급락." },
 
@@ -68,7 +68,7 @@
   const TIER_ORDER = { S: 0, A: 1, B: 2, C: 3 };
   const TIER_META = {
     S: { name: "S · 바로 만들기", sub: "초반 체력 방어·범용성 최상급" },
-    A: { name: "A · 유연한 슬램", sub: "여러 S/A티어 덱으로 피벗 가능" },
+    A: { name: "A · 유연한 초반템", sub: "여러 S/A티어 덱으로 피벗 가능" },
     B: { name: "B · 상황 보고", sub: "덱 방향/로비/중복 체크 후 제작" },
     C: { name: "C · 놔두기·비추", sub: "덱 고정 심함 · 초반 2템 이하 비추" }
   };
@@ -310,7 +310,7 @@
     if (!item) {
       return `<div class="im-info-empty">${escHtml(aName)} + ${escHtml(bName)} 조합 정보가 없습니다.</div>`;
     }
-    const tierLabel = item.tier === "S" ? "S · 바로 만들기" : (item.tier === "A" ? "A · 유연한 슬램" : (item.tier === "B" ? "B · 상황 보고" : "C · 놔두기"));
+    const tierLabel = item.tier === "S" ? "S · 바로 만들기" : (item.tier === "A" ? "A · 유연한 초반템" : (item.tier === "B" ? "B · 상황 보고" : "C · 놔두기"));
     return `
       <div class="im-info-head">
         <span class="im-info-name">${escHtml(item.name)}</span>

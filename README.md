@@ -1,6 +1,6 @@
 # TFT 코치 · 롤체 롤토체스 (Next.js 웹 버전)
 
-롤체(롤토체스) 시즌 19 · 패치 19.2b 기준 **메타 티어표, 스미치 9시너지 계산기, 초반 슬램 조합/순열 계산기, 챔피언 94기·증강체 359개 도감**을 API 키 없이 바로 쓸 수 있는 Next.js (App Router) 웹 앱입니다. 서버 환경변수 `RIOT_API_KEY`를 설정하면 Riot ID로 최근 TFT 전적 연동까지 활성화됩니다.
+롤체(롤토체스) 시즌 19 · 패치 19.2b 기준 **메타 티어표, 스미치 9시너지 계산기, 초반템 조합/순열 계산기, 챔피언 94기·증강체 359개 도감**을 API 키 없이 바로 쓸 수 있는 Next.js (App Router) 웹 앱입니다. 서버 환경변수 `RIOT_API_KEY`를 설정하면 Riot ID로 최근 TFT 전적 연동까지 활성화됩니다.
 
 - 프레임워크: Next.js 16 (App Router, Turbopack) · React 19 · TypeScript
 - 스타일: 자체 CSS 변수 기반 라이트/다크 자동 테마 (`app/globals.css`)
@@ -10,9 +10,9 @@
 
 | 탭 | 기능 | 데이터 |
 | --- | --- | --- |
-| 메타 | 19.2b 현메타 티어표 (OP / S / A / 함정 필터) + 실전 배치·아이템 꿀팁 | `public/tft-coach/meta.js` |
+| 메타 | 19.2b 현메타 티어표 (전체 / OP / S / A / B / 주의 필터 · 검색 · 정렬 · Stats Explorer) + 실전 배치·아이템 꿀팁 | `public/tft-coach/meta.js` |
 | 스미치 | Lv.9 고유 특성 제외 **9시너지 실시간 해금 계산기** + 가장 싼 연결 기물 추천 | `meta.js` + `data.js` |
-| 슬램 | 초반 **2~6재료 슬램 조합·순열 계산기** (ₙC₂ / ₙP₂) + 36종 티어표·검색 | `public/tft-coach/slam.js` |
+| 초반템 | 초반 **2~6재료 초반템 조합·순열 계산기** (ₙC₂ / ₙP₂) + 36종 티어표·검색 | `public/tft-coach/slam.js` |
 | 챔피언 | 챔피언 94기 도감 — 코스트·해금 필터, **한글·초성·영타(두벌식) 검색**, 삼신기·함정템 경고·꿀팁 | `data.js` + `meta.js` |
 | 아이템 | 아이템 28종 티어표 — 조합법·추천 기물·순방률, 완성/상징/유물 필터 | `data.js` |
 | 증강체 | 증강체 359개 도감 — 프리즘/골드/실버, S~C 티어, 시너지별 그룹, 한글·초성·영타 검색 | `public/tft-coach/augments.js` |
@@ -50,7 +50,7 @@ tft-coach-web/
 ├─ public/tft-coach/
 │  ├─ data.js                 # 챔피언 94기 · 아이템 28종 · 메타 조합 (정적)
 │  ├─ meta.js                 # 19.2b 메타 티어 · 스미치 계산기 · 챔피언 꿀팁
-│  ├─ slam.js                 # 2~6재료 슬램 계산기 · 36종 티어표
+│  ├─ slam.js                 # 2~6재료 초반템 계산기 · 36종 티어표
 │  ├─ augments.js             # 증강체 359개 데이터
 │  └─ app.js                  # 챔피언/아이템/증강체 도감 렌더러 (한글·초성·영타 검색)
 ├─ .env.example               # 환경변수 예시
@@ -68,7 +68,7 @@ npm run build    # 프로덕션 빌드 검증
 npm start        # 빌드 결과 실행
 ```
 
-`RIOT_API_KEY` 없이도 메타·스미치·슬램·챔피언·아이템·증강체 탭은 모두 정상 동작합니다.
+`RIOT_API_KEY` 없이도 메타·스미치·초반템·챔피언·아이템·증강체 탭은 모두 정상 동작합니다.
 
 ## 환경변수
 
@@ -149,7 +149,7 @@ curl -X POST http://localhost:3000/api/riot/sync \
 
 - `public/tft-coach/data.js` — 챔피언 94기 · 아이템 28종 · 메타 조합 (JSON 형태의 `window.TFT_DATA`)
 - `public/tft-coach/meta.js` — `window.CHAMP_TIPS`(챔피언 삼신기/주의/꿀팁), `META_TIERS`, `META_TIPS`, 스미치 계산기
-- `public/tft-coach/slam.js` — 슬램 36종 `ITEMS`, 재료 `COMPS`, 조합/순열 계산기
+- `public/tft-coach/slam.js` — 초반템 36종 `ITEMS`, 재료 `COMPS`, 조합/순열 계산기
 - `public/tft-coach/augments.js` — `window.AUGMENTS_DATA` 359개
 - `public/tft-coach/app.js` — 도감 렌더러. 두벌식 영타→한글 변환(`engToKo`)과 초성 추출(`getChoseong`)로 검색을 처리합니다.
 
@@ -157,7 +157,7 @@ curl -X POST http://localhost:3000/api/riot/sync \
 
 ## 데이터 기준
 
-시즌 19 · 패치 19.2b · 메타 12/31 · 슬램 `metabot.gg` 12/31 · 챔피언 94기 · 증강체 359개. 비공식 팬 도구입니다.
+시즌 19 · 패치 19.2b · 메타 12/31 · 초반템 `metabot.gg` 12/31 · 챔피언 94기 · 증강체 359개. 비공식 팬 도구입니다.
 
 ---
 

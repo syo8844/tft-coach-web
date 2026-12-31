@@ -156,7 +156,7 @@ export default function RiotSyncPanel() {
         {notConfigured && (
           <div className="notice-bar" role="status">
             <span>
-              {config?.message || RIOT_KEY_INACTIVE_MESSAGE} — 키가 없어도 메타·스미치·슬램·도감은
+              {config?.message || RIOT_KEY_INACTIVE_MESSAGE} — 키가 없어도 메타·스미치·초반템·도감은
               모두 정상 동작해요.
             </span>
           </div>

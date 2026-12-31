@@ -2,7 +2,7 @@
   "name": "tft-coach-web",
   "version": "1.0.0",
   "private": true,
-  "description": "TFT 코치 · 롤체 롤토체스 메타 티어표 & 스미치·슬램 계산기 (Next.js App Router)",
+  "description": "TFT 코치 · 롤체 롤토체스 메타 티어표 & 스미치·초반템 계산기 (Next.js App Router)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

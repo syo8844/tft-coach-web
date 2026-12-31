@@ -1,4 +1,4 @@
-/* TFT 코치 · 롤토체스 메타 & 스미치·슬램 계산기 — 글로벌 스타일 (라이트/다크 자동) */
+/* TFT 코치 · 롤토체스 메타 & 스미치·초반템 계산기 — 글로벌 스타일 (라이트/다크 자동) */
 :root {
     --ground: #F6F7F9;
     --card: #FFFFFF;
@@ -295,13 +295,11 @@
   /* Filters & search */
   .filter-bar {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
-    overflow-x: auto;
     padding-bottom: 2px;
     margin-bottom: 12px;
-    scrollbar-width: none;
   }
-  .filter-bar::-webkit-scrollbar { display: none; }
   .chip {
     appearance: none;
     border: 0;
