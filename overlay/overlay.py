@@ -406,10 +406,13 @@ def tier_level_keys(r):
 
 
 def tier_default_level(r):
-    """기본 선택 레벨 = 기존 최종 보드의 기물 수와 같은 레벨(리롤 덱 7/8, 밸류 덱 8/9)."""
+    """기본 선택 레벨: defaultLevel(리롤/패스트 덱 지정) → 없으면 최종 보드 기물 수와 같은 레벨."""
     keys = tier_level_keys(r)
     if not keys:
         return None
+    dl = r.get("defaultLevel") if isinstance(r, dict) else None
+    if dl is not None and str(dl) in keys:
+        return str(dl)
     n = len(r.get("board") or [])
     if str(n) in keys:
         return str(n)
@@ -425,6 +428,65 @@ def tier_level_data(r, level=None):
         return (entry.get("board") or [], entry.get("empty") or r.get("empty") or [],
                 entry.get("tip") or r.get("posTip") or "", lv_key)
     return r.get("board") or [], r.get("empty") or [], r.get("posTip") or "", lv_key
+
+
+def meta_deck_haystack(r):
+    """메타 덱 검색용 문자열: 덱 이름·설명·시너지 키워드·등장 챔피언 전체."""
+    if not isinstance(r, dict):
+        return ""
+    parts = [str(r.get(k, "") or "") for k in ("name", "desc", "style", "tier", "source")]
+    keys = r.get("keys") or []
+    if isinstance(keys, (list, tuple)):
+        parts.append(" ".join(str(k) for k in keys))
+    seen = set()
+    boards = [r.get("board") or []]
+    lv = r.get("levels") or {}
+    if isinstance(lv, dict):
+        for v in lv.values():
+            if isinstance(v, dict):
+                boards.append(v.get("board") or [])
+    for b in boards:
+        for u in b:
+            nm = u.get("name") if isinstance(u, dict) else None
+            if nm and nm not in seen:
+                seen.add(nm)
+                parts.append(str(nm))
+    return " ".join(parts).lower()
+
+
+def meta_matches(r, query):
+    """검색어가 덱 이름·챔피언·시너지 어디든 포함되면 True (공백 무시)."""
+    q = str(query or "").strip().lower()
+    if not q:
+        return True
+    hay = meta_deck_haystack(r)
+    if q in hay:
+        return True
+    qc = "".join(q.split())
+    return bool(qc) and qc in "".join(hay.split())
+
+
+def meta_metric_text(r):
+    """카드 한 줄 지표: 스타일·레벨 · 평균등수 · 순방% · 승률% · 픽률 · 판수."""
+    if not isinstance(r, dict):
+        return ""
+    parts = []
+    style = r.get("style")
+    if style:
+        dl = r.get("defaultLevel")
+        parts.append((str(style) + (" " + str(dl) + "렙" if dl else "")))
+    if isinstance(r.get("avg"), (int, float)):
+        parts.append("%.2f등" % float(r["avg"]))
+    if isinstance(r.get("top4"), (int, float)):
+        parts.append("순방 %s%%" % (r["top4"],))
+    if isinstance(r.get("win"), (int, float)):
+        parts.append("승률 %s%%" % (r["win"],))
+    if r.get("play") is not None:
+        parts.append("픽률 %s/8" % (r["play"],))
+    games = r.get("games")
+    if isinstance(games, (int, float)) and games > 0:
+        parts.append("%.1f만판" % (games / 10000.0) if games >= 10000 else "%d판" % games)
+    return " · ".join(parts)
 
 
 # ----------------------------------------------------------------------------
@@ -1321,6 +1383,7 @@ class OverlayApp:
         self.demo_start = 0.0
         self.board = []
         self.meta_filter = "ALL"
+        self.meta_query = ""
         self.open_tier_key = None
         self.tier_card_states = []
         self.tip_query = ""
@@ -1768,13 +1831,30 @@ class OverlayApp:
 
     def _build_tab_meta(self):
         tab = self.tab_meta
+        # 한 줄 검색창 (덱·챔피언·시너지)
+        srow = tk.Frame(tab, bg=BG)
+        srow.pack(fill="x", padx=10, pady=(10, 2))
+        self.meta_var = tk.StringVar(master=self.root)
+        self.meta_entry = tk.Entry(srow, textvariable=self.meta_var, bg=CARD, fg=TEXT, insertbackground=TEXT,
+                                   relief="flat", highlightthickness=1, highlightbackground=BORDER,
+                                   highlightcolor=ACCENT, font=self.f_small)
+        self.meta_entry.pack(side="left", fill="x", expand=True, ipady=4)
+        self.meta_clear = FlatButton(srow, "✕", self.clear_meta_query, bg=CARD, fg=MUTED, hover=CARD2,
+                                     padx=6, pady=3, font=self.f_small)
+        self.meta_clear.pack(side="left", padx=(5, 0))
+        self.meta_var.trace_add("write", lambda *_a: self._on_meta_query())
+        self.meta_hint = tk.Label(tab, text="검색: 덱·챔피언·시너지 (예: 탈리야, 비치팝, 클래식 진)",
+                                  bg=BG, fg=DIM, font=self.f_tiny, anchor="w")
+        self.meta_hint.pack(fill="x", padx=10, pady=(0, 4))
+
         frow = tk.Frame(tab, bg=BG)
-        frow.pack(fill="x", padx=10, pady=(10, 4))
+        frow.pack(fill="x", padx=10, pady=(0, 4))
         self.meta_btns = {}
-        for i, (val, label) in enumerate((("ALL", "전체"), ("OP", "OP"), ("S", "S"), ("A", "A"), ("X", "함정"))):
+        for i, (val, label) in enumerate((("ALL", "전체"), ("OP", "OP"), ("S", "S"),
+                                          ("A", "A"), ("B", "B"), ("X", "주의"))):
             b = FlatButton(frow, label, lambda v=val: self.set_meta_filter(v), bg=CARD, fg=MUTED,
-                           hover=CARD2, padx=6, pady=5, font=self.f_small)
-            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 5, 0))
+                           hover=CARD2, padx=4, pady=5, font=self.f_small)
+            b.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0))
             frow.grid_columnconfigure(i, weight=1, uniform="metaf")
             self.meta_btns[val] = b
 
@@ -1782,7 +1862,7 @@ class OverlayApp:
         self.meta_scroll.pack(fill="both", expand=True, padx=(10, 4), pady=(2, 0))
         m = self.meta_scroll.inner
 
-        src = tk.Label(m, text="19.2b 메타 티어 · 12/31 정동글 × 고헬클 × 실력과운", bg=BG, fg=DIM,
+        src = tk.Label(m, text="19.2b 메타 28덱 · OP.GG × PivotTFT · 12/31 (눌러서 배치도)", bg=BG, fg=DIM,
                        font=self.f_small, anchor="w")
         src.pack(fill="x", padx=(0, 6), pady=(4, 4))
         self.tier_box = tk.Frame(m, bg=BG)
@@ -2710,6 +2790,20 @@ class OverlayApp:
                 b.set_style(bg=CARD, fg=MUTED, hover=CARD2)
         self._render_meta()
 
+    def _on_meta_query(self, *_a):
+        try:
+            self.meta_query = self.meta_var.get()
+        except Exception:
+            self.meta_query = ""
+        self._render_meta()
+
+    def clear_meta_query(self):
+        try:
+            self.meta_var.set("")
+        except Exception:
+            self.meta_query = ""
+            self._render_meta()
+
     def _render_meta(self):
         d = self.data
         for k, b in self.meta_btns.items():
@@ -2720,12 +2814,19 @@ class OverlayApp:
 
         self._clear(self.tier_box)
         self.tier_card_states = []
-        rows = [r for r in d.get("META_TIERS", [])
-                if self.meta_filter == "ALL" or r.get("tier") == self.meta_filter]
+        all_rows = d.get("META_TIERS", [])
+        q = self.meta_query
+        rows = [r for r in all_rows
+                if (self.meta_filter == "ALL" or r.get("tier") == self.meta_filter)
+                and meta_matches(r, q)]
+        if rows:
+            tk.Label(self.tier_box, text="%d덱 표시 · 전체 %d덱" % (len(rows), len(all_rows)),
+                     bg=BG, fg=DIM, font=self.f_tiny, anchor="w").pack(fill="x", pady=(0, 2))
         for i, r in enumerate(rows):
             self._tier_card(self.tier_box, r, i)
         if not rows:
-            tk.Label(self.tier_box, text="해당 티어 항목이 없습니다.", bg=BG, fg=MUTED,
+            msg = "검색과 일치하는 덱이 없습니다: %s" % q.strip() if str(q or "").strip() else "해당 티어 항목이 없습니다."
+            tk.Label(self.tier_box, text=msg, bg=BG, fg=MUTED,
                      font=self.f_small).pack(anchor="w", pady=8)
 
         self._clear(self.mtips_box)
@@ -2758,7 +2859,7 @@ class OverlayApp:
         card.pack(fill="x")
         right = tk.Frame(card, bg=CARD)
         right.pack(side="right", anchor="n", padx=(0, 10), pady=8)
-        badge = tk.Label(right, text="함정" if tier == "X" else tier, bg=b_bg, fg=b_fg,
+        badge = tk.Label(right, text="주의" if tier == "X" else tier, bg=b_bg, fg=b_fg,
                          font=self.f_bold, padx=9, pady=4)
         badge.pack(anchor="e")
         cue = tk.Label(right, text="배치도 ▾", bg=CARD, fg=ACCENT, font=self.f_tiny, cursor="hand2")
@@ -2773,12 +2874,22 @@ class OverlayApp:
         desc.pack(fill="x", pady=(2, 0))
         self._wrap_pair(name, box, 4)
         self._wrap_pair(desc, box, 4)
+        metric_txt = meta_metric_text(r)
+        met = None
+        if metric_txt:
+            met = tk.Label(box, text=metric_txt, bg=CARD, fg=ACCENT, font=self.f_tiny,
+                           anchor="w", justify="left")
+            met.pack(fill="x", pady=(2, 0))
+            self._wrap_pair(met, box, 4)
 
         panel = tk.Frame(wrap, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
         state = {"wrap": wrap, "panel": panel, "r": r, "cue": cue, "built": False, "canvas": None,
                  "level": tier_default_level(r), "level_btns": {}, "head_lbl": None, "tip_lbl": None}
         self.tier_card_states.append(state)
-        for w in (card, box, name, desc, badge, right, cue):
+        clickables = [card, box, name, desc, badge, right, cue]
+        if met is not None:
+            clickables.append(met)
+        for w in clickables:
             w.bind("<Button-1>", lambda _e, s=state: self._toggle_tier(s))
         if self.open_tier_key is not None and self.open_tier_key == r.get("name"):
             self._open_tier_state(state)
@@ -3255,7 +3366,12 @@ def self_test(out_path="tft_overlay_selftest.txt"):
         slam_items = data.get("slam_items", [])
         covered = {slam_pair_key(it.get("a"), it.get("b")) for it in slam_items}
         slam_ok = (len(slam_comps) == 8 and len(slam_items) == 36 and len(covered) == 36)
-        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s slam_components=%d slam_items=%d" % (
+        metric_count = sum(1 for t in tiers
+                           if isinstance(t.get("avg"), (int, float))
+                           and isinstance(t.get("top4"), (int, float))
+                           and isinstance(t.get("win"), (int, float)))
+        default_ok = bool(tiers) and all(str(t.get("defaultLevel", "")) in tier_level_keys(t) for t in tiers)
+        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s meta_metrics=%d/%d meta_default=%s slam_components=%d slam_items=%d" % (
             resource_path("tft_data.json"),
             len(data.get("CHAMP_TIPS", {})),
             len(tiers),
@@ -3264,6 +3380,9 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             boards,
             level_count,
             "OK" if levels_ok else "FAIL",
+            metric_count,
+            len(tiers),
+            "OK" if default_ok else "FAIL",
             len(slam_comps),
             len(slam_items),
         )
@@ -3273,6 +3392,10 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             code = 1
         elif not levels_ok:
             summary = "FAIL tier_levels=%d" % level_count
+            code = 1
+        elif metric_count != len(tiers) or not default_ok:
+            summary = "FAIL meta_metrics=%d/%d meta_default=%s" % (
+                metric_count, len(tiers), "OK" if default_ok else "FAIL")
             code = 1
         elif not slam_ok:
             summary = "FAIL slam_components=%d slam_items=%d slam_covered=%d" % (

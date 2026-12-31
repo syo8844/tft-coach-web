@@ -9,8 +9,8 @@ import {
 
 const FEATURES: { title: string; body: string }[] = [
   {
-    title: "19.2b 현메타 티어표 (OP / S / A / 함정 필터)",
-    body: "정동글 × 고헬클 12/31 기준 롤체 메타를 OP·S·A·함정(주의)로 나눠 보여 주고, 티어 카드를 펼치면 6·7·8·9렙 레벨별 4×7 배치도와 실전 아이템 꿀팁을 함께 정리합니다.",
+    title: "19.2b 현메타 티어표 · 28덱 (OP / S / A / B / 주의)",
+    body: "OP.GG · PivotTFT 19.2b 실측 통계(평균 등수 · 순방률 · 승률 · 픽률)로 28덱을 보여 주고, 덱·챔피언·시너지 검색(한글 · 영타 · 초성)과 티어 필터·티어순/평균등수순/순방률순 정렬을 지원합니다. 카드를 펼치면 6·7·8·9렙 레벨별 4×7 배치도와 배치 핵심을 함께 정리합니다.",
   },
   {
     title: "스미치 9시너지 실시간 해금 계산기",
@@ -58,6 +58,9 @@ export default function HomePage() {
         <h1 className="hero-title">{SITE_TITLE}</h1>
         <p className="hero-lead">{SITE_DESCRIPTION}를 API 키 없이 바로 확인하세요.</p>
         <div className="hero-stats">
+          <span className="hero-stat">
+            메타 <b>{DATA_COUNTS.metaDecks}덱</b>
+          </span>
           <span className="hero-stat">
             챔피언 <b>{DATA_COUNTS.champions}기</b>
           </span>

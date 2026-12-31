@@ -142,8 +142,33 @@ export default function TftCoachApp() {
         <section className="card">
           <h2 className="card-title">
             19.2b 현메타 티어표{" "}
-            <span className="meta">정동글 × 고헬클 · 12/31</span>
+            <span className="meta">OP.GG × PivotTFT · 28덱 · 12/31</span>
           </h2>
+          <input
+            className="search-input"
+            id="metaSearch"
+            type="text"
+            inputMode="text"
+            lang="ko"
+            placeholder="덱·챔피언·시너지 검색 (예: 탈리야, 비치팝, xkffldi, ㅌㄹㅇ)"
+            autoComplete="off"
+          />
+          <div
+            className="meta-search-hint"
+            id="metaSearchHint"
+            style={{ display: "none" }}
+          />
+          <div className="filter-bar" id="metaSortBar">
+            <button className="chip active" data-sort="tier" type="button">
+              티어순
+            </button>
+            <button className="chip" data-sort="avg" type="button">
+              평균등수순
+            </button>
+            <button className="chip" data-sort="top4" type="button">
+              순방률순
+            </button>
+          </div>
           <div className="filter-bar" id="metaFilterBar">
             <button className="chip active" data-val="ALL" type="button">
               전체
@@ -157,8 +182,11 @@ export default function TftCoachApp() {
             <button className="chip" data-val="A" type="button">
               A
             </button>
+            <button className="chip" data-val="B" type="button">
+              B
+            </button>
             <button className="chip" data-val="X" type="button">
-              함정/주의
+              주의
             </button>
           </div>
           <div id="metaTierCards" />
