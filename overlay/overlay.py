@@ -1541,7 +1541,7 @@ class OverlayApp:
                     hit, best_area = m, area
             if hit is not None:
                 mmin_w, mmin_h, mmax_w, mmax_h = self._monitor_limits(hit)
-                w = clamp_window_size(sv_w, sv_h, mmin_w, mmin_h, mmax_w, mmax_h)
+                w, h = clamp_window_size(sv_w, sv_h, mmin_w, mmin_h, mmax_w, mmax_h)
                 sx, sy = restore_window_position(sv_x, sv_y, w, h, self.monitors, self.scale)
                 dw, dh, x, y = w, h, sx, sy
 
