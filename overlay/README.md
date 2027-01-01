@@ -95,9 +95,9 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 ### 2) 메타 19.2b
 - **전체 / OP / S / A / B / 주의** 필터 · **★ 즐겨찾기만 보기** · **★ 즐겨찾기 덱 핀 고정**.
 - 각 카드 오른쪽 **☆/★ 버튼**으로 자주 쓰는 덱을 즐겨찾기하면 `~/.tft_coach_overlay_settings.json`의 `fav_decks`에 저장되고, 메타 탭 맨 위 **`★ 즐겨찾기 덱 N개`** 칩으로 검색·필터를 초기화하고 그 덱을 바로 펼쳐 볼 수 있습니다.
-- 19.2b 메타 티어 **28덱** — OP 2 · S 6 · A 7 · B 9 · 주의 4 (키아나·전쟁기계 애쉬·드레이븐/카이사·펜타킬 케일·나서스 리롤·잭스·신속타격대 케일·학살자 비에고·신동 말자하·클래식 진·재즈 징크스·아이오닉 징크스·펜타킬 모데카이저·True Damage 아칼리·전쟁기계 베인·경호대 아리·비치 팝 탈리야/그브·안무가 아리·하이퍼팝 세라핀·하트스틸 아펠리오스·알리스타/오로라·전쟁기계 유미·고풍 자야·True Damage 세나·아이오닉 엘리스·안전 요원 레넥톤·프론트맨 레나타/레넥톤·K/DA 아리).
+- 19.2b 메타 티어 **50덱** — 기존 OP.GG 28덱(OP 2 · S 6 · A 7 · B 9 · 주의 4) 보존 + tftguides.net 43덱 중 21덱 병합·22덱 신규(A 6 · B 10 · C 6). 모든 50덱에 6/7/8/9렙 4×7 배치도(200보드)와 tftguides 상세 링크·운영 방식·난이도, 정동글 1/1 강의 운영 팁 반영.
 - 각 카드에 **평균 등수 · 순방% · 승률% · 스타일/기본 레벨 · 픽률/판수** 지표를 표시하고, **한 줄 검색창**(덱·챔피언·시너지)과 **`전체`·`OP`·`S`·`A`·`B`·`주의`** 필터를 제공합니다.
-- 카드를 클릭하면 **4×7 육각형 배치도 + 역할 범례 + 배치 핵심**이 펼쳐지고, **`6렙`·`7렙`·`8렙`·`9렙`** 칩으로 레벨별 배치도·한 줄 팁을 즉시 전환합니다(28덱 × 4레벨 = 112개 보드 · 각 레벨 기물 수 == 레벨 숫자).
+- 카드를 클릭하면 **4×7 육각형 배치도 + 역할 범례 + 배치 핵심**이 펼쳐지고, **`6렙`·`7렙`·`8렙`·`9렙`** 칩으로 레벨별 배치도·한 줄 팁을 즉시 전환합니다(50덱 × 4레벨 = 200개 보드 · 각 레벨 기물 수 == 레벨 숫자).
 - 지표 출처: OP.GG 19.2b(플래티넘+ · 12/31), PivotTFT 19.2b(전 랭크), TFT Desk(영웅 증강 덱), MID.GG 픽률. 덱별 `source` 필드에 기록.
 - **핵심 꿀팁 6종**: 그레이브즈 배치 · 그웬 배치 · 루시안 전용 증강 · 6전쟁기계 유미 · 스미치 해금·템 · 이즈리얼 함정.
 
@@ -125,7 +125,7 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 - **로컬 설정 파일**: 마지막 창 **크기·위치(숫자 4개)**와 **★ 즐겨찾기 덱 이름 목록(`fav_decks`)**만 `~/.tft_coach_overlay_settings.json`(Windows `C:\Users\<사용자>\.tft_coach_overlay_settings.json`)에 저장합니다. 개인정보는 담지 않으며 쓰기 실패는 조용히 무시합니다.
 - **수집하는 개인정보 없음**: 계정, 라이엇 API 키, 비밀번호, 이메일, 전화번호를 일절 사용하지 않습니다.
 - **오프라인 동작**: 인터넷이 없어도 실행됩니다(업데이트 확인만 선택적 1회 GET).
-- 게임 데이터 파일은 같은 폴더의 `tft_data.json` 하나뿐입니다(메타 28덱 · 삼신기 29종 · 초반템 36종 · 증강체 359개 포함).
+- 게임 데이터 파일은 같은 폴더의 `tft_data.json` 하나뿐입니다(메타 50덱(tftguides 43덱 포함) · 삼신기 33종 · 초반템 36종 · 증강체 359개 포함).
 
 ---
 
@@ -150,7 +150,7 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 | F8이 다른 프로그램과 겹침 | 헤더 1줄의 `F8 숨김` 버튼 또는 우하단 미니 바 클릭 사용 |
 | 게임 중인데 "게임 대기 중" | 상세 줄에 원인이 표시됩니다. `HTTP 404 — TFT는 Live Client API 미지원`이면 TFT에서는 2999 게임 데이터를 쓸 수 없는 정상적인 제한입니다(LCU 보조 감지가 `롤 클라이언트 연결됨 · 게임 진행 중(TFT)`로 표시). `lockfile 미발견`이면 롤 클라이언트를 실행 중인지 확인하고, 설치 경로가 다르면 `TFT_COACH_LCU_LOCKFILE`에 lockfile 경로를 지정하세요 |
 | 상점·보드 기물이 자동으로 안 뜸 | 라이엇 정책상 TFT는 로컬 읽기 전용 API로 상점·보드를 제공하지 않습니다. 스미치 계산기에 기물을 직접 눌러 추가하세요 |
-| 새 버전 알림 배너가 안 뜸 | 릴리스 태그(`overlay-v1.0.2` 등)가 `APP_VERSION`(현재 `1.0.2`)보다 높을 때만 표시됩니다. 인터넷·방화벽 차단 시 조용히 생략됩니다 |
+| 새 버전 알림 배너가 안 뜸 | 릴리스 태그(`overlay-v1.0.3` 등)가 `APP_VERSION`(현재 `1.0.3`)보다 높을 때만 표시됩니다. 인터넷·방화벽 차단 시 조용히 생략됩니다 |
 | 자동 업데이트가 실패함 | SHA256 불일치·해시 없음·오프라인·권한 오류 시 임시 파일을 지우고 배너 버튼이 **`⬆ 브라우저로 다운로드`** 로 바뀝니다. EXE를 받아 기존 파일과 직접 바꿔 실행하세요 |
 | 글자가 흐리거나 창이 큼 | 헤더 2줄의 **`소` / `중` / `대`** 프리셋 또는 `Ctrl + 휠`로 조절하세요. Windows 배율(125%/150%)에서도 선명하도록 DPI 인식 + Malgun Gothic을 적용했습니다 |
 
@@ -172,9 +172,9 @@ Python 3 표준 라이브러리(`tkinter`, `urllib.request`, `ssl`, `json`, `thr
 - 워크플로: `.github/workflows/build-overlay-exe.yml` (트리거: `overlay/**` 변경 push · 태그 `overlay-v*` push · 수동 실행 `workflow_dispatch`)
 - 릴리스: <https://github.com/syo8844/tft-coach-web/releases/latest> (에셋 `TFTCoachOverlay.exe`, `TFTCoachOverlay.exe.sha256`)
 - 새 버전 배포:
-  1. `overlay/overlay.py`의 **`APP_VERSION = "1.0.2"`** 을 새 버전 숫자로 올립니다(예: `1.0.3`).
+  1. `overlay/overlay.py`의 **`APP_VERSION = "1.0.3"`** 을 새 버전 숫자로 올립니다(예: `1.0.4`).
   2. `overlay/` 수정을 `main`에 push → 자동 재빌드(기본 태그 `overlay-v1.0.0` 갱신).
   3. **새 버전 알림을 띄우려면** 같은 커밋에 새 태그를 push 합니다:
-     `git tag overlay-v1.0.2 && git push origin overlay-v1.0.2` (또는 Actions 탭에서 **Build TFT Coach Overlay EXE**를 수동 실행하며 `tag` 입력에 `overlay-v1.0.2`).
-  4. 실행 중인 앱은 `releases/latest`의 `tag_name`을 `APP_VERSION`과 semver로 비교(`overlay-v` 접두사 제거 후 숫자 튜플 비교)해 더 높을 때만 **`새 버전 overlay-v1.0.2 있음`** 배너와 **`⬆ 자동 업데이트`** 버튼을 띄웁니다. 버튼을 누르면 새 EXE를 현재 EXE 옆 `TFTCoachOverlay.exe.update`로 스트리밍 다운로드(배너에 진행률 %) → 자산 `.sha256` 또는 GitHub API `digest`와 SHA256 비교(불일치 시 즉시 삭제·중단) → `%TEMP%\tft_coach_update_<pid>.bat`이 현재 PID 종료를 기다렸다가 `move /y`로 교체 후 `start`로 재실행합니다. 다운로드 URL은 GitHub 공식 HTTPS 릴리스 호스트(`github.com/syo8844/tft-coach-web/releases/…`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`)만 허용합니다.
-- 빌드 점검: `TFTCoachOverlay.exe --self-test 결과.txt` → 번들된 `tft_data.json`을 실제로 읽어 `OK ... champ_tips=29 ... meta_tiers=28 ... tier_boards=28 tier_levels=112/OK meta_metrics=28/28 meta_default=OK ... slam_items=36` 를 기록하고 종료 코드 0을 반환합니다 (CI에서 자동 실행).
+     `git tag overlay-v1.0.3 && git push origin overlay-v1.0.3` (또는 Actions 탭에서 **Build TFT Coach Overlay EXE**를 수동 실행하며 `tag` 입력에 `overlay-v1.0.3`).
+  4. 실행 중인 앱은 `releases/latest`의 `tag_name`을 `APP_VERSION`과 semver로 비교(`overlay-v` 접두사 제거 후 숫자 튜플 비교)해 더 높을 때만 **`새 버전 overlay-v1.0.3 있음`** 배너와 **`⬆ 자동 업데이트`** 버튼을 띄웁니다. 버튼을 누르면 새 EXE를 현재 EXE 옆 `TFTCoachOverlay.exe.update`로 스트리밍 다운로드(배너에 진행률 %) → 자산 `.sha256` 또는 GitHub API `digest`와 SHA256 비교(불일치 시 즉시 삭제·중단) → `%TEMP%\tft_coach_update_<pid>.bat`이 현재 PID 종료를 기다렸다가 `move /y`로 교체 후 `start`로 재실행합니다. 다운로드 URL은 GitHub 공식 HTTPS 릴리스 호스트(`github.com/syo8844/tft-coach-web/releases/…`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`)만 허용합니다.
+- 빌드 점검: `TFTCoachOverlay.exe --self-test 결과.txt` → 번들된 `tft_data.json`을 실제로 읽어 `OK ... champ_tips=33 ... meta_tiers=50 ... tier_boards=50 tier_levels=200/OK meta_metrics=28/28 meta_default=OK tg_decks=43 ... slam_items=36` 를 기록하고 종료 코드 0을 반환합니다 (CI에서 자동 실행).

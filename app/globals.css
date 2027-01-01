@@ -1143,6 +1143,9 @@
 .explorer-note { margin-top: 6px; font-size: 10.5px; line-height: 1.4; color: var(--quiet); }
 .tier-m.bayes { background: #ede9fe; color: #5b21b6; }
 .tier-m.bayes b { color: #5b21b6; }
+  .tier-m.tg { background: var(--fill); color: var(--quiet); }
+  .tier-m.tg b { color: var(--text); }
+  .tier-tg-link { text-decoration: none; }
 @media (prefers-color-scheme: dark) { .tier-m.bayes { background: rgb(139 92 246 / .2); color: #c4b5fd; } .tier-m.bayes b { color: #ddd6fe; } }
 .im-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; min-width: 0; margin-bottom: 8px; }
 .im-table { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 3px; }

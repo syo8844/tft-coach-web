@@ -155,12 +155,12 @@ const SLAM = sandbox.TFT_SLAM_API;
 const AUG = sandbox.AUGMENTS_DATA;
 
 // ---------------------------------------------------------------------------
-// 1) 데이터 회귀 (28덱 · 112레벨 보드 · 359증강 · 36초반템)
+// 1) 데이터 회귀 (50덱 · 200레벨 보드 · 359증강 · 36초반템)
 // ---------------------------------------------------------------------------
 {
   check("augments.js: 증강체 359개 로드", Array.isArray(AUG) && AUG.length === 359, AUG && AUG.length);
   check("slam.js: 기본 재료 8종 · 완성 아이템 36종", SLAM.components.length === 8 && SLAM.items.length === 36);
-  check("meta.js: 메타 28덱 · 전 덱 6/7/8/9렙 112보드", META.tiers.length === 28 &&
+  check("meta.js: 메타 50덱(OP.GG 28 + tftguides 신규 22) · 전 덱 6/7/8/9렙 200보드", META.tiers.length === 50 &&
     META.tiers.every((r) => ["6", "7", "8", "9"].every((k) => r.levels && r.levels[k] && Array.isArray(r.levels[k].board) && r.levels[k].board.length === Number(k))));
 }
 
@@ -198,7 +198,7 @@ const AUG = sandbox.AUGMENTS_DATA;
 // ---------------------------------------------------------------------------
 {
   const all = META.filterMetaDecks({ tier: "ALL", query: "" });
-  check("Stats Explorer: 필터 없음 = 28덱", all.length === 28, all.length);
+  check("Stats Explorer: 필터 없음 = 50덱", all.length === 50, all.length);
   check("Stats Explorer: 티어 OP = 2덱", META.filterMetaDecks({ tier: "OP" }).length === 2);
   const champs = META.allDeckChampions();
   const traits = META.allDeckTraits();
@@ -217,14 +217,14 @@ const AUG = sandbox.AUGMENTS_DATA;
     hs.some((x) => x.r.name.includes("하트스틸 아펠리오스")) && hs.every((x) => META.deckHasTrait(x.r, "HEARTSTEEL")),
     hs.map((x) => x.r.name));
   const combo = META.filterMetaDecks({ tier: "B", synergy: "경호대" });
-  check("Stats Explorer: 다중 필터(티어 B + 시너지 경호대) → 경호대 아리만",
-    combo.length === 1 && combo[0].r.name.includes("경호대 아리") && combo[0].r.tier === "B",
+  check("Stats Explorer: 다중 필터(티어 B + 시너지 경호대) → 경호대 아리 포함 · 전부 B·경호대",
+    combo.some((x) => x.r.name.includes("경호대 아리")) && combo.every((x) => x.r.tier === "B" && META.deckHasTrait(x.r, "경호대")),
     combo.map((x) => x.r.name));
   const combo2 = META.filterMetaDecks({ champion: "아칼리", tier: "A" });
   check("Stats Explorer: 챔피언 아칼리 + 티어 A → True Damage 아칼리 포함",
     combo2.some((x) => x.r.name.includes("True Damage 아칼리")), combo2.map((x) => x.r.name));
   const withSearch = META.filterMetaDecks({ tier: "ALL", query: "탈리야" });
-  check("기존 검색 회귀: '탈리야' 검색 2덱(이름 1 + 보드 기물 1)", withSearch.length === 2, withSearch.map((x) => x.r.name));
+  check("기존 검색 회귀: '탈리야' 검색 3덱(비치 팝·전쟁기계 유미·라이프가드)", withSearch.length === 3, withSearch.map((x) => x.r.name));
   const eng = META.filterMetaDecks({ query: "xkffldi" });
   check("기존 검색 회귀: 영타 'xkffldi' → 비치 팝 탈리야 포함", eng.some((x) => x.r.name.includes("탈리야")));
 }
@@ -253,13 +253,13 @@ const AUG = sandbox.AUGMENTS_DATA;
   const order = [...html.matchAll(/class="tier-card[^"]*" data-tier-idx="(\d+)"/g)].map((m) => Number(m[1]));
   const scores = order.map((i) => META.metaBayes(META.tiers[i]).score);
   const sortedOk = scores.every((s, i) => i === 0 || scores[i - 1] <= s + 1e-12);
-  check("보정순 정렬: 28덱이 보정 점수 오름차순", order.length === 28 && sortedOk, scores);
+  check("보정순 정렬: 50덱이 보정 점수 오름차순", order.length === 50 && sortedOk, scores);
   check("보정순 정렬: 카드에 '보정' 점수 배지 표시", html.includes('tier-m bayes') && html.includes("보정 <b>"));
   check("보정순 정렬: 1위는 키아나 리롤(대표본 4.13)", order[0] === 0, order[0]);
   META.setState({ metaSort: "tier" });
   META.renderMeta();
   const htmlTier = doc.getElementById("metaTierCards").innerHTML;
-  check("정렬 회귀: 티어순 기본 28덱 · 카운트 문구", (htmlTier.match(/class="tier-card/g) || []).length === 28 && htmlTier.includes("28덱 표시"));
+  check("정렬 회귀: 티어순 기본 50덱 · 카운트 문구", (htmlTier.match(/class="tier-card/g) || []).length === 50 && htmlTier.includes("50덱 표시"));
   check("정렬 회귀: 티어순은 보정 배지 숨김", !htmlTier.includes("tier-m bayes"));
 }
 
@@ -285,7 +285,7 @@ const AUG = sandbox.AUGMENTS_DATA;
   check("즐겨찾기만 보기 필터 결과 1덱", META.filterMetaDecks({ favOnly: true }).length === 1);
   META.setState({ metaFavOnly: false });
   META.renderMeta();
-  check("즐겨찾기 해제 후 전체 28덱 복귀", (doc.getElementById("metaTierCards").innerHTML.match(/class="tier-card/g) || []).length === 28);
+  check("즐겨찾기 해제 후 전체 50덱 복귀", (doc.getElementById("metaTierCards").innerHTML.match(/class="tier-card/g) || []).length === 50);
   META.setFav(0, false);
 }
 
@@ -394,7 +394,7 @@ const AUG = sandbox.AUGMENTS_DATA;
     check(`${label} 마크업: 사용자에게 보이는 '슬램' 문자열 없음`, !html.includes("슬램") && !html.includes("초반 슬램"));
     check(`${label} 마크업: 36종 초반템 티어표 제목`, html.includes("36종 초반템 티어표"));
     // 메타 티어 필터 칩 6개(전체·OP·S·A·B·주의) 전부 마크업에 존재
-    for (const [val, text] of [["ALL", "전체"], ["OP", "OP"], ["S", "S"], ["A", "A"], ["B", "B"], ["X", "주의"]]) {
+    for (const [val, text] of [["ALL", "전체"], ["OP", "OP"], ["S", "S"], ["A", "A"], ["B", "B"], ["C", "C"], ["X", "주의"]]) {
       const re = new RegExp(`data-val="${val}"[^>]*>\\s*${text}\\s*<`);
       check(`${label} 마크업: 메타 티어 필터 칩 data-val="${val}" (${text})`, re.test(html));
     }
@@ -407,7 +407,7 @@ const AUG = sandbox.AUGMENTS_DATA;
       !!fb && /flex-wrap:\s*wrap/.test(fb[1]) && !/overflow-x:\s*auto/.test(fb[1]), fb ? fb[1].replace(/\s+/g, " ").trim() : "no .filter-bar rule");
   }
   // 메타 티어 필터 data-val 별 덱 개수 (데이터 기준: OP 2 · S 6 · A 7 · B 9 · 주의 4 · 전체 28)
-  const tierCounts = { ALL: 28, OP: 2, S: 6, A: 7, B: 9, X: 4 };
+  const tierCounts = { ALL: 50, OP: 2, S: 6, A: 13, B: 19, C: 6, X: 4 };
   for (const [val, want] of Object.entries(tierCounts)) {
     const got = META.filterMetaDecks({ tier: val }).length;
     check(`메타 티어 필터: tier=${val} → ${want}덱`, got === want, got);
@@ -418,6 +418,81 @@ const AUG = sandbox.AUGMENTS_DATA;
   const miniSlam = fs.readFileSync(path.resolve(ROOT, "..", "mini-apps", "tft-coach", "slam.js"), "utf8");
   check("공용 파일 동기화: 웹 meta.js == 미니앱 meta.js", webMeta === miniMeta);
   check("공용 파일 동기화: 웹 slam.js == 미니앱 slam.js", webSlam === miniSlam);
+}
+
+
+// ---------------------------------------------------------------------------
+// 9) tftguides 43덱 확장 · 정동글 1/1 팁 검증
+// ---------------------------------------------------------------------------
+{
+  const tiers = META.tiers;
+  const tgDecks = tiers.filter((r) => r.tgUrl);
+  check("tftguides 43덱 전수 커버(중복 0)", tgDecks.length === 43 && new Set(tgDecks.map((r) => r.tgUrl)).size === 43, tgDecks.length);
+  check("tftguides 링크 형식 https://tftguides.net/comps/<slug>/", tgDecks.every((r) => /^https:\/\/tftguides\.net\/comps\/[a-z0-9-]+\/$/.test(r.tgUrl)));
+  check("tftguides 메타 필드(tgTier·tgPlay·tgDiff·tgRank) 전 덱 존재",
+    tgDecks.every((r) => ["S", "A", "B", "C"].includes(r.tgTier) && Number.isInteger(r.tgRank) && r.tgPlay && r.tgPlayKo && r.tgDiff && r.tgDiffKo));
+  const schemaOk = tiers.every((r) => {
+    const lvOk = ["6", "7", "8", "9"].every((k) => {
+      const lv = r.levels && r.levels[k];
+      if (!lv || !Array.isArray(lv.board) || lv.board.length !== Number(k)) return false;
+      if (!lv.tip || !String(lv.tip).trim()) return false;
+      const cells = new Set();
+      for (const u of lv.board) {
+        if (!u || !u.name || !["tank", "carry", "sub", "sup"].includes(u.role)) return false;
+        if (!Number.isInteger(u.r) || !Number.isInteger(u.c) || u.r < 0 || u.r > 3 || u.c < 0 || u.c > 6) return false;
+        const key = u.r + "," + u.c;
+        if (cells.has(key)) return false;
+        cells.add(key);
+      }
+      return true;
+    });
+    return lvOk && !!(r.desc || "").trim() && !!(r.posTip || "").trim() && Array.isArray(r.keys) && r.keys.length > 0;
+  });
+  check("확장 스키마: 50덱 전 덱 6/7/8/9렙 기물 수 일치 · 셀 중복 0 · 역할/팁/키 완비", schemaOk);
+  const badNames = [];
+  tiers.forEach((r) => ["6", "7", "8", "9"].forEach((k) => r.levels[k].board.forEach((u) => {
+    if (!/[\uac00-\ud7a3]/.test(u.name) || /^(Akali|Kai'Sa|K'Sante|Dr\. Mundo|Twisted Fate|Miss Fortune|Nunu & Willump|Lee Sin|Baron Nashor|Renata Glasc)$/.test(u.name)) badNames.push(r.name + ":" + k + ":" + u.name);
+  })));
+  check("미번역 영문 기물명 0건(아칼리 태그 제외)", badNames.length === 0, badNames.slice(0, 5));
+  const englishNames = ["Akali", "Kai'Sa", "K'Sante", "Smeech", "Aurora", "Graves", "Jinx", "Vayne", "Ahri", "Yuumi", "Rakan", "Pyke", "Garen", "Illaoi", "Qiyana"];
+  check("보드에 영문 기물명 직접 노출 0건", englishNames.every((en) => !tiers.some((r) => ["6", "7", "8", "9"].some((k) => r.levels[k].board.some((u) => u.name === en)))));
+  const newTiers = tiers.slice(28);
+  check("신규 22덱: OP.GG 실측 수치를 지어내지 않음(avg/top4/win/games 없음)",
+    newTiers.length === 22 && newTiers.every((r) => r.avg === undefined && r.top4 === undefined && r.win === undefined && r.games === undefined));
+  check("신규 22덱: 티어는 tftguides S/A/B/C만 사용", newTiers.every((r) => ["S", "A", "B", "C"].includes(r.tier)));
+  check("기존 28덱: 검증된 수치·좌표 보존(키아나 avg 4.13 · 8렙 첫 기물 키아나 0,0)",
+    tiers[0].avg === 4.13 && tiers[0].levels["8"].board[0].name === "키아나" && tiers[0].levels["8"].board[0].r === 0 && tiers[0].levels["8"].board[0].c === 0 && tiers[4].avg === 4.3);
+  const gotByName = (q) => META.filterMetaDecks({ query: q }).map((x) => x.r.name);
+  check("검색: tftguides 영문 덱명 'Deadly Duet' → 키아나 리롤", gotByName("Deadly Duet").some((n) => n.includes("키아나 리롤")), gotByName("Deadly Duet"));
+  check("검색: 병합 덱 별칭 'SeraGuards' → 나서스 리롤", gotByName("SeraGuards").some((n) => n.includes("나서스 리롤")), gotByName("SeraGuards"));
+  check("검색: 신규 덱 'Greatest Tricks' / '그레이티스트' → 신규 덱 히트", gotByName("Greatest Tricks").some((n) => n.includes("그레이티스트")) && gotByName("그레이티스트").some((n) => n.includes("그레이티스트")));
+  check("검색: 신규 영웅증강 덱 'Lifeguard' → 라이프가드 온 듀티", gotByName("Lifeguard").some((n) => n.includes("라이프가드")));
+  check("검색: 초성 'ㅅㄹㄱㄷ' → 세라가드(나서스 리롤)", gotByName("ㅅㄹㄱㄷ").some((n) => n.includes("나서스 리롤")), gotByName("ㅅㄹㄱㄷ"));
+  check("검색: 영타 'xkffldi' → 비치 팝 탈리야 포함", gotByName("xkffldi").some((n) => n.includes("탈리야")));
+  check("C티어 필터: 신규 C덱 6개", META.filterMetaDecks({ tier: "C" }).length === 6 && META.filterMetaDecks({ tier: "C" }).every((x) => x.r.tier === "C"));
+  META.setState({ metaFilter: "ALL", metaQuery: "", metaSort: "tier", metaFavOnly: false, statsChamp: "", statsSynergy: "" });
+  META.renderMeta();
+  const allHtml = doc.getElementById("metaTierCards").innerHTML;
+  check("카드 렌더: tftguides 배지(tier-m tg) 표시", allHtml.includes('class="tier-m tg"') && allHtml.includes("tftguides <b>"));
+  check("카드 렌더: 43덱 tftguides 상세 링크 노출", (allHtml.match(/tier-tg-link/g) || []).length === 43 && allHtml.includes("https://tftguides.net/comps/deadly-duet/"));
+  const tipHtml = doc.getElementById("metaTipsList").innerHTML;
+  check("정동글 1/1 팁 4종 렌더: 명성 175 · 1.5티어 · 찬란한 도적의 장갑 · 맞배치",
+    tipHtml.includes("명성 175") && tipHtml.includes("1.5티어") && tipHtml.includes("찬란한 도적의 장갑") && tipHtml.includes("맞배치"));
+  check("챔프 꿀팁: 정동글 1/1 일라오이·라칸·가렌·파이크 추가", ["일라오이", "라칸", "가렌", "파이크"].every((n) => sandbox.CHAMP_TIPS[n] && String(sandbox.CHAMP_TIPS[n].tip).includes("정동글")));
+  META.setState({ metaSort: "avg" });
+  META.renderMeta();
+  const avgHtml = doc.getElementById("metaTierCards").innerHTML;
+  check("정렬 안전: 평균등수순 50덱 · NaN 없음", (avgHtml.match(/class="tier-card/g) || []).length === 50 && !avgHtml.includes("NaN"));
+  META.setState({ metaSort: "top4" });
+  META.renderMeta();
+  const topHtml = doc.getElementById("metaTierCards").innerHTML;
+  check("정렬 안전: 순방률순 50덱 · NaN 없음", (topHtml.match(/class="tier-card/g) || []).length === 50 && !topHtml.includes("NaN"));
+  META.setState({ metaSort: "tier" });
+  META.renderMeta();
+  const sumNew = META.buildTeamSummary(tiers[28]);
+  check("팀 요약: 신규 덱에 tftguides 출처 줄 포함 · NaN 없음", sumNew.includes("tftguides #") && sumNew.includes("https://tftguides.net/comps/") && !sumNew.includes("NaN"));
+  const sumOld = META.buildTeamSummary(tiers[0]);
+  check("팀 요약 회귀: 기존 키아나 요약 유지 + tftguides 링크", sumOld.includes("[TFT 코치 19.2b] OP · 키아나 리롤") && sumOld.includes("평균 4.13등") && sumOld.includes("tftguides #1 S"));
 }
 
 console.log("\n==================================================");

@@ -8,7 +8,7 @@ TFT Coach Overlay (무료 파이썬 투명 오버레이 · 19.2b)
   2초마다 읽어 게임 상태를 표시 (self-signed 인증서 무시, 읽기 전용, 외부 전송 없음)
   * TFT에서는 2999 API가 404/미지원인 경우가 많아, 실패 원인을 한 줄로 표시하고
     LeagueClientUx lockfile 기반 LCU(gameflow-phase/session) 보조 감지로 게임 진행 여부를 확인
-- 4개 탭: 실시간/스미치 계산기 · 메타 19.2b(레벨별 6/7/8/9렙 배치도) · 초반템 계산기 · 삼신기/경고
+- 4개 탭: 실시간/스미치 계산기 · 메타 19.2b(50덱 · tftguides 43덱 · 레벨별 6/7/8/9렙 배치도) · 초반템 계산기 · 삼신기/경고
 - F8(전역 단축키, Windows) 또는 'F8 숨김' 버튼으로 표시/숨김
 - 크기 조절: 헤더 2줄의 소/중/대 프리셋 · −/+ · Ctrl+휠 · 테두리/◢ 그립 드래그 · 마지막 크기·위치 기억
 - 듀얼 모니터: 가상 화면 + 모니터별 작업 영역(rcWork) 기준 복원·클램프, 2대 이상이면 헤더에 'M1→2' 모니터 이동 버튼
@@ -41,7 +41,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 APP_NAME = "TFT Coach Overlay"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 PATCH = "19.2b"
 LIVE_URL = "https://127.0.0.1:2999/liveclientdata/allgamedata"
 POLL_INTERVAL = 2.0
@@ -513,7 +513,8 @@ def meta_deck_haystack(r):
     """메타 덱 검색용 문자열: 덱 이름·설명·시너지 키워드·등장 챔피언 전체."""
     if not isinstance(r, dict):
         return ""
-    parts = [str(r.get(k, "") or "") for k in ("name", "desc", "style", "tier", "source")]
+    parts = [str(r.get(k, "") or "") for k in ("name", "desc", "style", "tier", "source",
+                                                 "tgName", "tgNameKo", "tgPlay", "tgPlayKo", "tgDiff", "tgDiffKo")]
     keys = r.get("keys") or []
     if isinstance(keys, (list, tuple)):
         parts.append(" ".join(str(k) for k in keys))
@@ -565,6 +566,13 @@ def meta_metric_text(r):
     games = r.get("games")
     if isinstance(games, (int, float)) and games > 0:
         parts.append("%.1f만판" % (games / 10000.0) if games >= 10000 else "%d판" % games)
+    if r.get("tgTier"):
+        tg = "tftguides #%s %s" % (r.get("tgRank", ""), r.get("tgTier"))
+        if r.get("tgPlayKo") or r.get("tgPlay"):
+            tg += " · " + str(r.get("tgPlayKo") or r.get("tgPlay"))
+        if r.get("tgDiffKo") or r.get("tgDiff"):
+            tg += " · " + str(r.get("tgDiffKo") or r.get("tgDiff"))
+        parts.append(tg)
     return " · ".join(parts)
 
 
@@ -5162,8 +5170,10 @@ def self_test(out_path="tft_overlay_selftest.txt"):
                            if isinstance(t.get("avg"), (int, float))
                            and isinstance(t.get("top4"), (int, float))
                            and isinstance(t.get("win"), (int, float)))
+        metric_expected = sum(1 for t in tiers if isinstance(t.get("avg"), (int, float)))
+        tg_count = sum(1 for t in tiers if t.get("tgUrl"))
         default_ok = bool(tiers) and all(str(t.get("defaultLevel", "")) in tier_level_keys(t) for t in tiers)
-        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s meta_metrics=%d/%d meta_default=%s slam_components=%d slam_items=%d augments=%d" % (
+        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s meta_metrics=%d/%d meta_default=%s tg_decks=%d slam_components=%d slam_items=%d augments=%d" % (
             resource_path("tft_data.json"),
             len(data.get("CHAMP_TIPS", {})),
             len(tiers),
@@ -5173,8 +5183,9 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             level_count,
             "OK" if levels_ok else "FAIL",
             metric_count,
-            len(tiers),
+            metric_expected,
             "OK" if default_ok else "FAIL",
+            tg_count,
             len(slam_comps),
             len(slam_items),
             len(augments),
@@ -5186,9 +5197,12 @@ def self_test(out_path="tft_overlay_selftest.txt"):
         elif not levels_ok:
             summary = "FAIL tier_levels=%d" % level_count
             code = 1
-        elif metric_count != len(tiers) or not default_ok:
+        elif metric_count != metric_expected or not default_ok:
             summary = "FAIL meta_metrics=%d/%d meta_default=%s" % (
-                metric_count, len(tiers), "OK" if default_ok else "FAIL")
+                metric_count, metric_expected, "OK" if default_ok else "FAIL")
+            code = 1
+        elif tg_count != 43:
+            summary = "FAIL tg_decks=%d (expected 43)" % tg_count
             code = 1
         elif not slam_ok:
             summary = "FAIL slam_components=%d slam_items=%d slam_covered=%d" % (

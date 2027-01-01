@@ -162,7 +162,7 @@ export default function TftCoachApp() {
         <section className="card">
           <h2 className="card-title">
             19.2b 현메타 티어표{" "}
-            <span className="meta">OP.GG × PivotTFT · 28덱 · 12/31</span>
+            <span className="meta">OP.GG 28 + tftguides 43 · 50덱 · 1/1</span>
           </h2>
           <input
             className="search-input"
@@ -213,6 +213,9 @@ export default function TftCoachApp() {
             <button className="chip" data-val="B" type="button">
               B
             </button>
+            <button className="chip" data-val="C" type="button">
+              C
+            </button>
             <button className="chip" data-val="X" type="button">
               주의
             </button>
@@ -256,13 +259,14 @@ export default function TftCoachApp() {
                   <option value="S">S</option>
                   <option value="A">A</option>
                   <option value="B">B</option>
+                  <option value="C">C</option>
                   <option value="X">주의</option>
                 </select>
               </label>
             </div>
             <div className="explorer-foot">
               <span id="statsExplorerInfo">
-                28덱 표시 · 정렬 티어순 · 필터 없음
+                50덱 표시 · 정렬 티어순 · 필터 없음
               </span>
               <button className="chip" id="statsResetBtn" type="button">
                 필터 초기화
