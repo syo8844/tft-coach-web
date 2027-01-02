@@ -31,7 +31,7 @@ export const SITE_KEYWORDS = [
 /** 데이터 기준 (시즌 19 · 패치 19.2b) */
 export const DATA_PATCH = "19.2b";
 export const DATA_COUNTS = {
-  metaDecks: 28,
+  metaDecks: 50,
   champions: 94,
   augments: 359,
   slamItems: 36,

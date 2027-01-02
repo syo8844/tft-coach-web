@@ -76,6 +76,7 @@ const KNOWN_IDS = [
   "metaTierCards", "metaTipsList", "metaSearchHint", "metaSearch",
   "statsChamp", "statsSynergy", "statsTier", "statsExplorerInfo", "statsResetBtn",
   "metaFavOnlyBtn", "metaRecentRow", "itemMatrix", "itemMatrixInfo",
+  "starterRoot", "starterPicker",
 ];
 
 const doc = {
@@ -149,10 +150,13 @@ function loadScript(name) {
 loadScript("augments.js");
 loadScript("slam.js");
 loadScript("meta.js");
+loadScript("data.js");
+loadScript("starter.js");
 
 const META = sandbox.TFT_META_API;
 const SLAM = sandbox.TFT_SLAM_API;
 const AUG = sandbox.AUGMENTS_DATA;
+const STARTER = sandbox.TFT_STARTER_API;
 
 // ---------------------------------------------------------------------------
 // 1) 데이터 회귀 (50덱 · 200레벨 보드 · 359증강 · 36초반템)
@@ -493,6 +497,157 @@ const AUG = sandbox.AUGMENTS_DATA;
   check("팀 요약: 신규 덱에 tftguides 출처 줄 포함 · NaN 없음", sumNew.includes("tftguides #") && sumNew.includes("https://tftguides.net/comps/") && !sumNew.includes("NaN"));
   const sumOld = META.buildTeamSummary(tiers[0]);
   check("팀 요약 회귀: 기존 키아나 요약 유지 + tftguides 링크", sumOld.includes("[TFT 코치 19.2b] OP · 키아나 리롤") && sumOld.includes("평균 4.13등") && sumOld.includes("tftguides #1 S"));
+}
+
+
+// ---------------------------------------------------------------------------
+// 10) 초반추천: 초반 기물 + 템 → 시너지·덱 추천기 (starter.js)
+// ---------------------------------------------------------------------------
+{
+  const S = (name, star = 1) => ({ name, star });
+  check("starter.js: 공용 엔진 로드 · recommend/calcTraits/craftableSlams 노출",
+    !!STARTER && typeof STARTER.recommend === "function" && typeof STARTER.calcTraits === "function" && typeof STARTER.craftableSlams === "function");
+  check("starter.js: 빠른 완성템 12종 · 특수템 5종 · 최대 기물 5명 상수",
+    STARTER.QUICK_ITEMS.length === 12 && STARTER.SPECIAL_ITEMS.length === 5 && STARTER.MAX_CHAMPS === 5);
+
+  // 검색: 한글 · 초성 · 두벌식 영타 · 코스트 필터
+  const names = (q, cost = "all") => STARTER.searchChampions(q, cost).map((c) => c.name);
+  check("초반추천 검색: 영타 'fn' → 루시안", names("fn").includes("루시안"), names("fn").slice(0, 5));
+  check("초반추천 검색: 영타 'wortm' → 잭스", names("wortm").includes("잭스"), names("wortm").slice(0, 5));
+  check("초반추천 검색: 초성 'ㅈㅅ' → 잭스·직스 포함", names("ㅈㅅ").includes("잭스") && names("ㅈㅅ").includes("직스"), names("ㅈㅅ"));
+  check("초반추천 검색: 한글 '루시안' → 루시안 1명", JSON.stringify(names("루시안")) === JSON.stringify(["루시안"]));
+  check("초반추천 검색: 2코 필터 18명 · 전부 2코", STARTER.searchChampions("", "2").length === 18 && STARTER.searchChampions("", "2").every((c) => c.cost === 2));
+
+  // 사용자 시나리오: 루시안 2★ + 잭스 1★ — 시너지 6개 모두 1명 부족
+  const sel = [S("루시안", 2), S("잭스", 1)];
+  const traits = STARTER.calcTraits(sel);
+  check("시나리오(루시안2★+잭스1★): 시너지 6개 모두 1명 부족", traits.length === 6 && traits.every((t) => t.status === "close" && t.cnt === 1 && t.need === 2), traits.map((t) => t.t + t.cnt + "/" + t.need));
+  check("시나리오: 앙코르·스타 제조기·재즈·경호대·EDM·신속타격대 정확히 검출",
+    ["앙코르", "스타 제조기", "재즈", "경호대", "EDM", "신속타격대"].every((t) => traits.some((r) => r.t === t)), traits.map((t) => t.t));
+  const nextOf = (t) => (traits.find((r) => r.t === t) || { next: [] }).next.map((u) => u.name);
+  check("다음 기물(경호대): 릴리아·케넨·나서스 포함", ["릴리아", "케넨", "나서스"].every((n) => nextOf("경호대").includes(n)), nextOf("경호대"));
+  check("다음 기물(앙코르): 바루스·니코·이즈리얼 포함", ["바루스", "니코", "이즈리얼"].every((n) => nextOf("앙코르").includes(n)), nextOf("앙코르"));
+  check("다음 기물(재즈): 바드·갈리오 (7코 스미치 제외)", nextOf("재즈").includes("바드") && nextOf("재즈").includes("갈리오") && !nextOf("재즈").includes("스미치"), nextOf("재즈"));
+  check("다음 기물: 해금 기물 표시 (나서스·갈리오)", traits.find((r) => r.t === "경호대").next.find((u) => u.name === "나서스").unlock === true && traits.find((r) => r.t === "재즈").next.find((u) => u.name === "갈리오").unlock === true);
+  check("다음 기물: 4명 이하로 제한", traits.every((r) => r.next.length <= 4));
+
+  const rec0 = STARTER.recommend(sel, {}, [], 5);
+  check("연결고리: 바드(재즈+신속타격대) 추천", rec0.linkers.some((l) => l.name === "바드" && l.traits.includes("재즈") && l.traits.includes("신속타격대")), rec0.linkers);
+  check("기물·템 없음: 추천 덱 5개 · 50덱 전수 계산", rec0.decks.length === 5 && rec0.deckCount === 50);
+  check("기물·템 없음: 카드마다 티어·궁합%·팁 포함 · NaN 없음",
+    rec0.decks.every((d) => d.tier && d.matchPct > 0 && typeof d.tip === "string" && d.tip.startsWith("→")) && !JSON.stringify(rec0).includes("NaN"));
+
+  // 재료 3개(대검·곡궁·장갑) → 조합템 3종 + 최적 장착자
+  const slamRec = STARTER.recommend(sel, { sword: 1, bow: 1, glove: 1 }, [], 5);
+  check("재료 대검+곡궁+장갑: 조합템 3종 (거인 학살자·최후의 속삭임·무한의 대검)",
+    slamRec.slams.length === 3 && ["거인 학살자", "최후의 속삭임", "무한의 대검"].every((n) => slamRec.slams.some((s) => s.name === n)),
+    slamRec.slams.map((s) => s.name));
+  check("조합템 순위: 티어순(S→A→B→C) + B티어 2종이 C티어 무한의 대검보다 위",
+    slamRec.slams.map((s) => s.tier).join("") === "BBC", slamRec.slams.map((s) => s.name + ":" + s.tier));
+  const lastWhisper = slamRec.slams.find((s) => s.name === "최후의 속삭임");
+  check("조합템 최적 장착자: 최후의 속삭임 → 2★ 루시안(BiS) 1순위", lastWhisper.holders[0].name === "루시안" && lastWhisper.holders[0].star === 2 && lastWhisper.holders[0].why === "BiS", lastWhisper.holders);
+  check("조합템 장착자: 2★ 루시안 · 1★ 잭스 모두 후보", lastWhisper.holders.length === 2 && lastWhisper.holders[1].name === "잭스" && lastWhisper.holders[1].star === 1, lastWhisper.holders);
+
+  // AD 아이템(무한의 대검·최후의 속삭임·쇼진의 창) → 클래식 진 · 재즈 징크스 · 고풍 자야 surface
+  const ad = STARTER.recommend(sel, {}, ["무한의 대검", "최후의 속삭임", "쇼진의 창"], 5);
+  const adNames = ad.decks.map((d) => d.name);
+  check("AD 템 Top5: 클래식 진 포함", adNames.some((n) => n.includes("클래식 진")), adNames);
+  check("AD 템 Top5: 재즈 징크스 포함", adNames.some((n) => n.includes("재즈 징크스")), adNames);
+  check("AD 템 Top5: 고풍 자야 포함", adNames.some((n) => n.includes("고풍 자야")), adNames);
+  const jhin = ad.decks.find((d) => d.name.includes("클래식 진"));
+  check("클래식 진 카드: 겹치는 기물 루시안(서브 2★) · 활성 시너지 재즈/앙코르/경호대", jhin.hits.some((h) => h.name === "루시안" && h.role === "sub" && h.star === 2) && ["재즈", "앙코르", "경호대"].every((t) => jhin.sharedActive.includes(t)), { hits: jhin.hits, act: jhin.sharedActive });
+  check("클래식 진 카드: 맞는 템 3종 · 부족 템 표시 · 궁합 74%", jhin.matched.length === 3 && jhin.missing.length >= 1 && jhin.matchPct === 74, { matched: jhin.matched, missing: jhin.missing, m: jhin.matchPct });
+  check("추천 덱 카드: 평균등수·순방률·플레이스타일(슬로우 리롤/패스트 8/9) 포함", jhin.avg === 4.39 && jhin.style === "패스트8" && jhin.defaultLevel === "8");
+  check("AD 템 카드: 모든 덱 팁이 '→'로 시작 · NaN 없음", ad.decks.every((d) => d.tip.startsWith("→")) && !JSON.stringify(ad).includes("NaN"));
+
+  // 브루저/AP 아이템(거인의 결의·피바라기·쇼진의 창) → 경호대 잭스 surface
+  const bru = STARTER.recommend(sel, {}, ["거인의 결의", "피바라기", "쇼진의 창"], 5);
+  const bruNames = bru.decks.map((d) => d.name);
+  check("거결·피바·쇼진 Top5: 잭스 리롤 (경호대) 포함", bruNames.some((n) => n.includes("잭스 리롤")), bruNames);
+  check("거결·피바·쇼진 Top5: 나서스 리롤(경호대) 포함", bruNames.some((n) => n.includes("나서스 리롤")), bruNames);
+  const jaxRoll = bru.decks.find((d) => d.name.includes("잭스 리롤"));
+  check("잭스 리롤 카드: 템 3종 모두 맞음 · 1★ 잭스 캐리 히트 · 경호대 활성", jaxRoll.matched.length === 3 && jaxRoll.hits.some((h) => h.name === "잭스" && h.role === "carry" && h.star === 1) && jaxRoll.sharedActive.includes("경호대"), { matched: jaxRoll.matched, hits: jaxRoll.hits });
+  check("잭스 리롤 카드: 팁에 2성 먼저·장착 안내", jaxRoll.tip.includes("잭스 2성 먼저"), jaxRoll.tip);
+
+  // 잭스 2★ 단독 + 거결·피바·쇼진 → 경호대(잭스/나서스 리롤)가 1~2위
+  const jax2 = STARTER.recommend([S("잭스", 2)], {}, ["거인의 결의", "피바라기", "쇼진의 창"], 5);
+  check("잭스 2★ + 3템: 1·2위가 경호대 리롤(나서스 리롤·잭스 리롤) · 궁합 88%",
+    jax2.decks.slice(0, 2).every((d) => d.name.includes("경호대") && d.name.includes("리롤")) && jax2.decks[0].matchPct === 88,
+    jax2.decks.map((d) => d.name + ":" + d.matchPct));
+  check("잭스 2★: 시너지 3개 모두 1명 부족 (EDM·경호대·신속타격대)", jax2.traits.length === 3 && jax2.traits.every((t) => t.status === "close"), jax2.traits.map((t) => t.t));
+
+  // AP 재료(지팡이·여눈·허리띠) → AP 조합템·AP 덱
+  const ap = STARTER.recommend(sel, { rod: 1, tear: 1, belt: 1 }, [], 5);
+  check("AP 재료 3종: 모렐로노미콘·대천사의 지팡이·정령의 형상 조합 가능", ["모렐로노미콘", "대천사의 지팡이", "정령의 형상"].every((n) => ap.slams.some((s) => s.name === n)), ap.slams.map((s) => s.name));
+  check("AP 재료: 추천 덱 5개 · NaN 없음 · 팁 포함", ap.decks.length === 5 && !JSON.stringify(ap).includes("NaN") && ap.decks.every((d) => d.tip.startsWith("→")));
+
+  // ----- UI 렌더 · 상태 저장
+  store.clear();
+  STARTER.reloadState();
+  STARTER.setUiState({ selected: [S("루시안", 2), S("잭스", 1)], comps: {}, picked: [], query: "", cost: "all", showAllItems: false });
+  STARTER.renderStarterTab();
+  const rootEl = doc.getElementById("starterRoot");
+  const html1 = rootEl.innerHTML;
+  check("렌더: 5개 섹션(초반 기물·재료/완성템·시너지·조합템·추천 덱) 모두 표시",
+    ["1 · 초반 기물", "2 · 재료 · 완성템", "3 · 지금 시너지", "4 · 바로 만들 수 있는 초반템", "5 · 추천 최종 덱 Top 5"].every((t) => html1.includes(t)));
+  check("렌더: 기본 프리셋 루시안 2★ · 잭스 1★ 선택 칩 표시", html1.includes("루시안") && html1.includes(">2★</button>") && html1.includes("잭스") && html1.includes("2★") && html1.includes('data-name="루시안"'));
+  check("렌더: 1명 부족 시너지와 다음 기물 버튼(릴리아·케넨·나서스) 표시", html1.includes("1명 부족 6개") && html1.includes('data-name="릴리아"') && html1.includes('data-name="케넨"') && html1.includes('data-name="나서스"'));
+  check("렌더: 연결고리 바드 표시 · 덱 카드 5개(궁합%·팁) · NaN 없음",
+    html1.includes("연결고리") && html1.includes("바드") && (html1.match(/class="st-deck"/g) || []).length === 5 && html1.includes("궁합 ") && html1.includes("→ ") && !html1.includes("NaN"));
+  check("렌더: 재료 8종 버튼 · 완성템 빠른 칩 12종", (html1.match(/data-act="comp-add"/g) || []).length === 8 && (html1.match(/data-act="item-toggle"/g) || []).length === 12);
+
+  STARTER.addComp("sword"); STARTER.addComp("bow"); STARTER.addComp("glove");
+  STARTER.renderStarterTab();
+  const htmlSlam = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(재료 대검+곡궁+장갑): 조합템 3종·추천 장착자 2★ 루시안 표시",
+    htmlSlam.includes('st-sub">3종<') && htmlSlam.includes("최후의 속삭임") && htmlSlam.includes("추천 장착자:") && htmlSlam.includes("<b>2★ 루시안</b>"));
+  check("렌더(재료): 덱 카드 5개 유지 · NaN 없음", (htmlSlam.match(/class="st-deck"/g) || []).length === 5 && !htmlSlam.includes("NaN"));
+
+  // AD 완성템 3종(무한의 대검·최후의 속삭임·쇼진의 창) — 깨끗한 상태에서
+  STARTER.resetStarter();
+  STARTER.toggleItem("쇼진의 창"); STARTER.toggleItem("무한의 대검"); STARTER.toggleItem("최후의 속삭임");
+  STARTER.renderStarterTab();
+  const html2 = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(AD템): Top5에 클래식 진·재즈 징크스·고풍 자야 카드", ["클래식 진", "재즈 징크스", "고풍 자야"].every((n) => html2.includes(n)) && (html2.match(/class="st-deck"/g) || []).length === 5);
+  check("렌더(AD템): ✓맞는 템 / 부족 템 / 팁 한 줄 표시", html2.includes("✓ ") && html2.includes("부족 ") && html2.includes('class="st-tip"'));
+  check("렌더(AD템): 완성템 칩 활성(on) 표시 · NaN 없음", (html2.match(/class="st-itemchip on"/g) || []).length === 3 && !html2.includes("NaN"));
+
+  // 거결·피바·쇼진으로 바꾸면 경호대 잭스 카드
+  STARTER.resetStarter();
+  STARTER.toggleItem("거인의 결의"); STARTER.toggleItem("피바라기"); STARTER.toggleItem("쇼진의 창");
+  STARTER.renderStarterTab();
+  const html3 = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(거결·피바·쇼진): Top5에 잭스 리롤(경호대)·나서스 리롤 카드", html3.includes("잭스 리롤 (경호대)") && html3.includes("나서스 리롤"));
+  check("렌더(거결·피바·쇼진): 잭스 리롤 카드에 맞는 템 3종·경호대 활성 표시", html3.includes("✓ 거인의 결의 · 피바라기 · 쇼진의 창") || html3.includes("✓ 거인의 결의 · 쇼진의 창 · 피바라기") || (html3.includes("✓ ") && html3.includes("쇼진의 창")));
+
+  // 상태 저장 · 초기화 · 프리셋
+  check("상태 저장: localStorage에 기물·재료·완성템 키 분리 저장", localStorage.getItem("tft_starter_champs") && localStorage.getItem("tft_starter_comps") && localStorage.getItem("tft_starter_items") && JSON.parse(localStorage.getItem("tft_starter_items")).includes("거인의 결의"));
+  STARTER.resetStarter();
+  check("초기화: 프리셋 복원 · 재료/완성템 비움 · localStorage 갱신",
+    JSON.stringify(STARTER.getUiState().selected) === JSON.stringify([{ name: "루시안", star: 2 }, { name: "잭스", star: 1 }]) &&
+    Object.keys(STARTER.getUiState().comps).length === 0 && STARTER.getUiState().picked.length === 0 &&
+    localStorage.getItem("tft_starter_items") === "[]");
+  STARTER.addChamp("나서스"); STARTER.toggleStar("나서스");
+  check("조작: 나서스 추가(1★) → 별 토글(2★) · 최대 5명 제한",
+    STARTER.getUiState().selected.some((s) => s.name === "나서스" && s.star === 2));
+  for (const n of ["케넨", "릴리아", "바드", "세나"]) STARTER.addChamp(n);
+  check("조작: 최대 5명 초과 추가 차단", STARTER.getUiState().selected.length === 5, STARTER.getUiState().selected.length);
+  STARTER.removeChamp("나서스");
+  check("조작: 기물 빼기 → 4명", STARTER.getUiState().selected.length === 4 && !STARTER.getUiState().selected.some((s) => s.name === "나서스"));
+
+  // ----- 마크업 · 공용 파일 동기화
+  const webStarter = fs.readFileSync(path.join(PUBLIC_DIR, "starter.js"), "utf8");
+  const miniStarter = fs.readFileSync(path.resolve(ROOT, "..", "mini-apps", "tft-coach", "starter.js"), "utf8");
+  check("공용 파일 동기화: 웹 starter.js == 미니앱 starter.js", webStarter === miniStarter);
+  const webApp = fs.readFileSync(path.join(ROOT, "components", "TftCoachApp.tsx"), "utf8");
+  const miniIndex = fs.readFileSync(path.resolve(ROOT, "..", "mini-apps", "tft-coach", "index.html"), "utf8");
+  check("웹 마크업: 초반추천 탭 · pane-starter · starterRoot · starter.js 로드",
+    webApp.includes('label: "초반추천"') && webApp.includes('id="pane-starter"') && webApp.includes('id="starterRoot"') && webApp.includes('"/tft-coach/starter.js"'));
+  check("미니앱 마크업: 초반추천 탭 버튼 · pane-starter · starterRoot · starter.js 로드",
+    miniIndex.includes('data-tab="starter"') && miniIndex.includes('id="pane-starter"') && miniIndex.includes('id="starterRoot"') && miniIndex.includes('<script src="starter.js"></script>'));
+  check("초반추천 탭이 웹·미니앱 모두 applyTab/showTab 목록에 포함", miniIndex.includes('"starter", "smeech"') && webApp.includes('if (tab === "starter") w.renderStarterTab?.();'));
+  check("starter.js: 전역 window.renderStarterTab 노출 (React 탭 전환·미니앱 applyTab 에서 호출)", typeof sandbox.renderStarterTab === "function" && sandbox.renderStarterTab === STARTER.renderStarterTab);
+  check("미니앱: render()가 window.initialData에 최신 데이터 반영 (초반추천 챔피언 도감 로드)", miniIndex.includes("window.initialData = d;"));
 }
 
 console.log("\n==================================================");

@@ -5,6 +5,7 @@ import RiotSyncPanel from "@/components/RiotSyncPanel";
 
 type TabId =
   | "meta"
+  | "starter"
   | "smeech"
   | "slam"
   | "champions"
@@ -14,6 +15,7 @@ type TabId =
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "meta", label: "메타" },
+  { id: "starter", label: "초반추천" },
   { id: "smeech", label: "스미치" },
   { id: "slam", label: "초반템" },
   { id: "champions", label: "챔피언" },
@@ -29,6 +31,7 @@ const TABS: { id: TabId; label: string }[] = [
  * 3) slam.js      — 2~6재료 초반템 조합/순열 계산기 + 36종 티어표
  * 4) meta.js      — 19.2b 메타 티어표 + 스미치 9시너지 계산기 + 챔피언 꿀팁
  * 5) app.js       — 챔피언/아이템/증강체 도감 렌더링 (한글 · 초성 · 영타 검색)
+ * 6) starter.js   — 초반 기물 + 템 → 시너지·덱 추천기 (50덱·36완성템 공용 엔진)
  */
 const DATA_SCRIPTS = [
   "/tft-coach/data.js",
@@ -36,6 +39,7 @@ const DATA_SCRIPTS = [
   "/tft-coach/slam.js",
   "/tft-coach/meta.js",
   "/tft-coach/app.js",
+  "/tft-coach/starter.js",
 ];
 
 /** 항상 최신 GitHub Release의 Windows 오버레이 EXE로 리다이렉트되는 다운로드 주소 */
@@ -49,6 +53,7 @@ type CoachWindow = Window & {
   renderTftGuide?: () => void;
   renderItemMatrix?: () => void;
   renderMetaTab?: () => void;
+  renderStarterTab?: () => void;
 };
 
 function loadScript(src: string): Promise<void> {
@@ -114,6 +119,7 @@ export default function TftCoachApp() {
     if (!ready) return;
     if (tab === "smeech") w.renderSmeechTab?.();
     if (tab === "meta") w.renderMetaTab?.();
+    if (tab === "starter") w.renderStarterTab?.();
     if (tab === "items") w.renderItemMatrix?.();
     if (tab === "champions" || tab === "items" || tab === "augments") {
       w.renderTftGuide?.();
@@ -287,6 +293,16 @@ export default function TftCoachApp() {
           </h2>
           <div id="metaTipsList" />
         </section>
+      </main>
+
+      {/* ── 초반 기물 + 템 → 시너지·덱 추천기 ── */}
+      <main
+        id="pane-starter"
+        role="tabpanel"
+        aria-labelledby="tab-starter"
+        className={tab === "starter" ? undefined : "hidden"}
+      >
+        <div id="starterRoot" />
       </main>
 
       {/* ── 스미치 9시너지 실시간 해금 계산기 ── */}
