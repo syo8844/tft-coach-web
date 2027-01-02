@@ -1180,3 +1180,48 @@
 .tft-share-close { min-height: 34px; padding: 0 10px; font-size: 11.5px; }
 .tft-share-text { width: 100%; min-height: 96px; border: 0; border-radius: 10px; background: var(--fill); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.45; padding: 9px 10px; resize: vertical; -webkit-user-select: text; user-select: text; }
 .tft-share-note { margin-top: 6px; font-size: 11px; color: var(--quiet); }
+/* TFT 코치 v1.0.6 — 해금 경고 블록 + 스카우팅 (웹·미니앱 공용) */
+.ul-block{margin-top:7px;border-radius:11px;background:rgba(127,127,127,.12);padding:8px 9px;min-width:0}
+.ul-head{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:11.5px;margin-bottom:4px}
+.ul-head b{font-weight:800}
+.ul-sum{font-weight:800;border-radius:999px;padding:1px 7px;background:rgba(127,127,127,.16);color:var(--quiet);font-size:10.5px;overflow-wrap:anywhere}
+.ul-sum.critical{background:rgba(220,38,38,.18);color:#DC2626}
+.ul-sum.warn{background:var(--warn-bg);color:var(--warn)}
+.ul-stage{font-size:10.5px;font-weight:700;color:var(--quiet);margin-left:auto}
+.ul-rows{display:flex;flex-direction:column;gap:4px}
+.ul-row{border-radius:9px;background:var(--card);padding:5px 7px;font-size:11.5px;line-height:1.4;min-width:0}
+.ul-row.critical{box-shadow:inset 3px 0 0 #DC2626}
+.ul-row.warn{box-shadow:inset 3px 0 0 #D97706}
+.ul-row.overdue{opacity:.94;box-shadow:inset 3px 0 0 #7F1D1D}
+.ul-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ul-ico{flex:none}
+.ul-name{font-weight:800;overflow-wrap:anywhere}
+.ul-dl{flex:none;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 6px;background:rgba(37,99,235,.16);color:#2563EB}
+.ul-row.critical .ul-dl,.ul-row.overdue .ul-dl{background:rgba(220,38,38,.2);color:#DC2626}
+.ul-row.warn .ul-dl{background:var(--warn-bg);color:var(--warn)}
+.ul-rel,.ul-cost{font-size:10px;font-weight:800;color:var(--quiet);border-radius:999px;padding:1px 6px;background:rgba(127,127,127,.16)}
+.ul-cond{color:var(--quiet);margin-top:1px;overflow-wrap:anywhere}
+.ul-alert{font-weight:700;color:var(--text);margin-top:2px;overflow-wrap:anywhere}
+.ul-row.critical .ul-alert,.ul-row.overdue .ul-alert{color:#DC2626}
+.ul-row.warn .ul-alert{color:var(--warn)}
+@media (prefers-color-scheme: dark){.ul-row.critical .ul-alert,.ul-row.overdue .ul-alert{color:#FCA5A5}.ul-dl{color:#93C5FD}.ul-row.critical .ul-dl,.ul-row.overdue .ul-dl{color:#FCA5A5}.ul-sum.critical{color:#FCA5A5}}
+.sc-intro .st-note{font-size:11.5px;line-height:1.5;color:var(--quiet)}
+.sc-my{margin-top:7px;font-size:12px;font-weight:700;background:var(--fill);border-radius:10px;padding:6px 8px;overflow-wrap:anywhere}
+.sc-traits{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;align-items:center}
+.sc-tchip{appearance:none;border:0;border-radius:999px;background:var(--warn-bg);color:var(--warn);font:inherit;font-size:11.5px;font-weight:800;min-height:34px;padding:0 10px;cursor:pointer}
+.sc-results{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.sc-detect{font-size:11.5px;font-weight:700;color:var(--quiet);overflow-wrap:anywhere}
+.sc-match{border-radius:13px;background:var(--fill);padding:10px 10px 9px;min-width:0;box-shadow:inset 3px 0 0 #2563EB}
+.sc-match.overlap{box-shadow:inset 3px 0 0 #D97706}
+.sc-row{font-size:12px;line-height:1.5;margin-top:2px;overflow-wrap:anywhere}
+.sc-overlap{margin-top:5px;font-size:12px;font-weight:800;line-height:1.45;border-radius:9px;padding:5px 8px;background:var(--warn-bg);color:var(--warn);overflow-wrap:anywhere}
+.sc-textarea{width:100%;min-height:76px;border:0;border-radius:11px;background:var(--fill);color:var(--text);font:inherit;font-size:13px;line-height:1.45;padding:9px 10px;resize:vertical;box-sizing:border-box}
+.sc-riotlist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.sc-riot{border-radius:11px;background:var(--fill);padding:7px 9px;min-width:0}
+.sc-riot-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12.5px;min-width:0;overflow-wrap:anywhere}
+.sc-riot-name b{font-weight:800}
+.sc-riot-name em{font-style:normal;font-size:10px;font-weight:800;color:var(--quiet);background:rgba(127,127,127,.16);border-radius:999px;padding:1px 6px}
+.sc-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.sc-link{display:inline-flex;align-items:center;min-height:36px;padding:0 11px;border-radius:999px;background:var(--card);color:var(--text);font-size:12px;font-weight:800;text-decoration:none}
+.sc-link:active{transform:scale(.97)}
+

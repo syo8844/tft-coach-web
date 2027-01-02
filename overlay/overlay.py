@@ -42,7 +42,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 APP_NAME = "TFT Coach Overlay"
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 PATCH = "19.2b"
 LIVE_URL = "https://127.0.0.1:2999/liveclientdata/allgamedata"
 POLL_INTERVAL = 2.0
@@ -1321,6 +1321,512 @@ def starter_recommend(selected, comp_counts, picked_items, data, top_n=5, ctx=No
 def starter_pretty_recommend(res):
     """디버그/테스트용 한 줄 요약 목록."""
     return [d["name"] for d in res.get("decks") or []]
+
+
+# ---------------------------------------------------------------------------
+# v1.0.6 — 해금 조건 · 데드라인 경고 (웹·미니앱 starter.js 와 동일 규칙)
+# stage = 이 스테이지 안에 해금을 마쳐야 하는 마감 스테이지 (5 = 5스테이지+)
+# cond  = tft_data.json CHAMPIONS note("해금: …") 원문 · deadline/alert = 운영 가이드
+# ---------------------------------------------------------------------------
+UNLOCK_STAGE_CHIPS = [("auto", "자동"), ("2", "2스테이지"), ("3", "3스테이지"), ("4", "4스테이지"), ("5", "5스테이지+")]
+UNLOCK_INFO = {
+    "세라핀": {"stage": 2, "deadline": "2-7 전", "alert": "2-7 전 리롤 4회 필수! 놓치면 6렙 리롤 타이밍 붕괴"},
+    "나서스": {"stage": 2, "deadline": "2-5 전", "alert": "2-5 전 클래식 챔피언에게 아이템 1개 장착! 놓치면 나서스 리롤 시작 불가"},
+    "코부코": {"stage": 2, "deadline": "2-7 전", "alert": "2-7 전 아이템 1개 장착한 2성 직스! 초반 직스 2성 확보"},
+    "레나타 글라스크": {"stage": 3, "deadline": "3-2 전", "alert": "3-2 전 클래식·안무가 기물에 아이템 장착! 늦으면 프론트맨 보드가 흔들림"},
+    "룰루": {"stage": 3, "deadline": "3-5 전", "alert": "3-5 전 하이퍼팝 활성 상태로 스킬 10회! 하이퍼팝 보드 먼저 깔기"},
+    "사미라": {"stage": 3, "deadline": "3-5 전", "alert": "3-5 전 클래식·무법자·재주꾼 기물에 아이템 2개! 놓치면 캐리 전환"},
+    "애니": {"stage": 3, "deadline": "3-5 전", "alert": "3-5 전 애니 2성 + 템 1개! 티버 해금과 전쟁기계 앞라인 완성"},
+    "애쉬": {"stage": 3, "deadline": "3-5 전", "alert": "3-5 전 비치 팝 챔피언에게 아이템 2개 장착! 놓치면 애쉬 리롤 불가"},
+    "트리스타나": {"stage": 3, "deadline": "3-5 전", "alert": "3-5 전 하이퍼팝 활성 상태로 5킬! 트리스타나 2성으로 킬 적립"},
+    "티버": {"stage": 3, "deadline": "3-5 전", "alert": "3-5 전 아이템 1개 장착한 2성 애니! 애니 2성 못 만들면 티버 합류 불가"},
+    "갈리오": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 경호대/전쟁기계/프론트맨 활성!"},
+    "신드라": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 비치 팝·안무가 별 레벨 합 달성!"},
+    "이블린": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 서로 다른 K/DA·무법자 3명 배치!"},
+    "베인": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 락·재주꾼 별 레벨 합 5!"},
+    "알룬": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 서로 다른 HEARTSTEEL·신동 4명 배치!"},
+    "알리스타": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 마법사/원딜에게 쇠사슬 조끼 장착!"},
+    "야스오": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 True Damage·학살자 별 레벨 합 6!"},
+    "자크": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 서로 다른 비치 팝/전쟁기계 5명 배치!"},
+    "징크스": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 Ionic Spark·스타 제조기 기물에 템 3개 장착!"},
+    "케일": {"stage": 4, "deadline": "3-5~4-2 전", "alert": "7렙(3-5~4-2) 전 서로 다른 펜타킬·신속타격대 4명 배치!"},
+    "파이크": {"stage": 4, "deadline": "4-2 전", "alert": "7렙에서 85G 이상 모은 채 전투 종료! 4-2 전 골드 비축 필수"},
+    "그웬": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 Ionic Spark 팬 250회 응원 누적! 응원 놓치면 그웬 합류 불가"},
+    "리 신": {"stage": 5, "deadline": "5-1 전", "alert": "자야를 보드에 둔 채 플레이어 피해 40 누적! 5-1 전 리 신 해금 필요"},
+    "모데카이저": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 서로 다른 펜타킬 별 레벨 합 9! 펜타킬 3성·2성으로 달성"},
+    "블라디미르": {"stage": 5, "deadline": "5-1 전", "alert": "8렙에서 전방 2열에 챔피언 1명만 배치! 5-1 전 해금 필요"},
+    "아칼리 (K/DA)": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 서로 다른 K/DA 별 레벨 합 12! (True Damage 미해금 상태)"},
+    "아칼리 (True Damage)": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 True Damage 블링 320 누적! (K/DA 미해금 상태)"},
+    "아펠리오스": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 2성 알룬 또는 요네 확보! 하트스틸 7 완성의 전제 조건"},
+    "잔나": {"stage": 5, "deadline": "5-1 전", "alert": "자야를 보드에 두고 이자 25G 획득! 50G 이자 운영하며 5-1 전 달성"},
+    "탈리야": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 각 단계 챔피언이 비치 팝 칸에서 시작! 비치 팝 보드 유지 필수"},
+    "티모": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 하이퍼팝 열광 900개 수집! 하이퍼팝 보드로 누적 필요"},
+    "쓰레쉬": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 클래식 보드로 적 275초 매료 누적!"},
+    "오공": {"stage": 5, "deadline": "5-1 전", "alert": "자야를 보드에 두고 아군 피해 25000 누적! 5-1 전 오공 해금"},
+    "내셔 남작": {"stage": 5, "deadline": "5-1 전", "alert": "5-1 전 앙상블 5명 + 말자하 피해 60000 누적! 놓치면 7코 내셔 남작 합류 불가"},
+    "라칸": {"stage": 5, "deadline": "5-1 전", "alert": "8렙 도달 후 4연승 또는 3연패로 라칸 해금! 놓치면 9렙 타이밍 지연"},
+    "소나": {"stage": 5, "deadline": "6-1 전 (10렙)", "alert": "10렙 + 콜라보 챔피언 20회 영감! 9렙 이후 경험치 운영 필수"},
+    "스미치": {"stage": 5, "deadline": "5-1 전", "alert": "9렙에서 비고유 특성 9개 이상 활성! 루시안·갈리오·크산테·에코로 9시너지"},
+    "말자하": {"stage": 5, "deadline": "5-1 전", "alert": "악기 5개 수집 + 말자하 피해 60000! 5-1 전 내셔 남작 해금 필요"},
+}
+
+
+def normalize_unlock_stage(v):
+    if v is None:
+        return None
+    s = str(v).strip().lower()
+    if s in ("", "auto", "none"):
+        return None
+    try:
+        n = int(float(s))
+    except Exception:
+        return None
+    if n < 2:
+        return None
+    return min(5, n)
+
+
+def unlock_stage_key(v):
+    n = normalize_unlock_stage(v)
+    return "auto" if n is None else str(n)
+
+
+def unlock_list():
+    return list(UNLOCK_INFO.keys())
+
+
+def unlock_info(name, data=None):
+    meta = UNLOCK_INFO.get(name)
+    if not meta:
+        return None
+    ch = None
+    for c in (data or {}).get("CHAMPIONS") or []:
+        if c.get("name") == name:
+            ch = c
+            break
+    ch = ch or {}
+    note = str(ch.get("note") or "").strip()
+    cond = re.sub(r"^해금\s*:\s*", "", note)
+    cond = re.sub(r"^해금\s+", "", cond)
+    if not cond:
+        cond = meta.get("cond", "")
+    return {
+        "name": name, "cost": int(ch.get("cost") or 0), "traits": ch.get("traits", ""),
+        "cond": cond, "deadline": meta["deadline"], "stage": meta["stage"], "alert": meta["alert"],
+    }
+
+
+def unlock_level(stage, current_stage):
+    st = normalize_unlock_stage(current_stage)
+    if st is None:
+        return "critical" if stage <= 2 else ("warn" if stage <= 4 else "info")
+    if st < stage:
+        return "warn" if st + 1 == stage else "info"
+    return "critical"
+
+
+def unlock_alert_line(info, level, overdue, st):
+    if overdue:
+        return "마감(%s) 지남 — 이미 해금 놓침 · 덱 전환 고려" % info["deadline"]
+    if st is None:
+        if level == "critical":
+            return info["alert"]
+        if level == "warn":
+            return "지금 준비 — %s 마감" % info["deadline"]
+        return ""
+    if level == "critical":
+        return info["alert"]
+    if level == "warn":
+        return "다음 스테이지 마감 — %s (%s)" % (info["cond"], info["deadline"])
+    return ""
+
+
+def unlock_alerts_for_comp(comp, current_stage="auto", data=None):
+    """덱(메타 comp 또는 recommend 덱)에 등장하는 해금 기물·연관 해금(keys)의 조건·데드라인·경고."""
+    st = normalize_unlock_stage(current_stage)
+    out = {"comp_idx": None, "comp_name": "", "stage": st, "auto": st is None, "unlocks": [],
+           "total": 0, "critical_count": 0, "warn_count": 0, "info_count": 0, "overdue_count": 0,
+           "summary": "", "level": "info"}
+    if not comp:
+        return out
+    comps = (data or {}).get("META_TIERS") or []
+    raw = comp
+    if raw.get("levels") is None and raw.get("keys") is None and isinstance(raw.get("idx"), int) and 0 <= raw["idx"] < len(comps):
+        raw = comps[raw["idx"]]
+    out["comp_idx"] = comp.get("idx") if comp.get("idx") is not None else raw.get("idx")
+    out["comp_name"] = comp.get("name") or raw.get("name") or ""
+    rel = {}
+
+    def add(name, relation):
+        if not name:
+            return
+        n = STARTER_BOARD_ALIAS.get(name, name)
+        if n not in UNLOCK_INFO:
+            return
+        if n not in rel or relation == "board":
+            rel[n] = relation
+
+    for u in raw.get("board") or []:
+        add(u.get("name"), "board")
+    for lv in (raw.get("levels") or {}).values():
+        for u in (lv or {}).get("board") or []:
+            add(u.get("name"), "board")
+    for k in raw.get("keys") or []:
+        if k in UNLOCK_INFO and k not in rel:
+            add(k, "related")
+    unlocks = []
+    for name, relation in rel.items():
+        info = unlock_info(name, data)
+        if not info:
+            continue
+        level = unlock_level(info["stage"], st)
+        overdue = bool(st is not None and st > info["stage"])
+        unlocks.append({
+            "name": name, "cost": info["cost"], "cond": info["cond"], "deadline": info["deadline"],
+            "stage": info["stage"], "alert": info["alert"], "level": level, "overdue": overdue,
+            "relation": relation, "line": unlock_alert_line(info, level, overdue, st),
+        })
+    ord_map = {"critical": 0, "warn": 1, "info": 2}
+    unlocks.sort(key=lambda u: (0 if u["overdue"] else 1, ord_map.get(u["level"], 3), u["stage"],
+                                0 if u["relation"] == "board" else 1, u["name"]))
+    out["unlocks"] = unlocks
+    for u in unlocks:
+        if u["overdue"]:
+            out["overdue_count"] += 1
+        elif u["level"] == "critical":
+            out["critical_count"] += 1
+        elif u["level"] == "warn":
+            out["warn_count"] += 1
+        else:
+            out["info_count"] += 1
+    out["total"] = len(unlocks)
+    if out["overdue_count"] or out["critical_count"]:
+        out["level"] = "critical"
+    elif out["warn_count"]:
+        out["level"] = "warn"
+    crit = [u for u in unlocks if u["overdue"] or u["level"] == "critical"]
+    warn = [u for u in unlocks if not u["overdue"] and u["level"] == "warn"]
+    if out["overdue_count"]:
+        out["summary"] = "🚨 해금 마감 %d건 · %s" % (out["overdue_count"], " / ".join("%s %s" % (u["name"], u["deadline"]) for u in crit[:3]))
+    elif out["critical_count"]:
+        out["summary"] = "⚠️ 해금 주의 %d건 · %s" % (out["critical_count"], " / ".join("%s %s" % (u["name"], u["deadline"]) for u in crit[:3]))
+    elif out["warn_count"]:
+        out["summary"] = "⚠️ 해금 준비 %d건 · %s" % (out["warn_count"], " / ".join("%s %s" % (u["name"], u["deadline"]) for u in warn[:3]))
+    elif out["total"]:
+        out["summary"] = "해금 %d기물 · %s" % (out["total"], " / ".join("%s %s" % (u["name"], u["deadline"]) for u in unlocks[:4]))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# v1.0.6 — 스카우팅 (상대 덱 추정 · 겹침 경고 · 카운터/배치 · Riot ID 링크)
+# 라이엇 공식 API는 실시간 상대 보드를 제공하지 않아 로컬 입력·OCR·공개 페이지 기반
+# ---------------------------------------------------------------------------
+SCOUT_MAX_UNITS = 5
+SCOUT_ROLE_RANK = {"carry": 0, "tank": 1, "sub": 2, "sup": 3}
+SCOUT_COUNTERS = [
+    {"trait": "경호대", "min": 4, "counter": "치감(모렐로노미콘)으로 회복 차단 + 집중 포커스로 앞라인 캐리(잭스·나서스) 먼저 끊기", "pos": "탱커를 1열 중앙에 두고 원딜은 양 끝칸에 분산"},
+    {"trait": "전쟁기계", "min": 4, "counter": "치감 + 방깎(최후의 속삭임)으로 전쟁기계 앞라인부터 녹이기", "pos": "진형을 넓게 분산해 광역 스킬을 한 명에게만 맞히기"},
+    {"trait": "펜타킬", "min": 4, "counter": "치감(모렐로노미콘)으로 아군 회복·리젠 차단 + 광역기로 뭉친 진영 노리기", "pos": "딜러를 2열 안쪽에 두고 탱커를 앞에 세워 진입로 막기"},
+    {"trait": "학살자", "min": 4, "counter": "암살자 진입 주의 — 캐리를 진영 안쪽에 숨기고 군중제어로 진입 끊기", "pos": "캐리를 끝칸 대신 안쪽에 두고 탱커 2명을 1열에 배치"},
+    {"trait": "Ionic Spark", "min": 4, "counter": "마법 광역 딜 — 마법 방어(드래곤 크로우)와 분산 배치로 버티기", "pos": "진형을 2줄로 분산하고 캐리를 양 끝칸에 배치"},
+    {"trait": "하이퍼팝", "min": 4, "counter": "하이퍼팝 리롤 — 초반에 압박해 3성 타이밍을 늦추고 치감으로 회복 차단", "pos": "탱커를 1열에 깔고 상대 캐리 앞에 붙이기"},
+    {"trait": "비치 팝", "min": 4, "counter": "비치 팝 광역 딜 — 진형을 넓게 분산하고 앞라인 탱커로 버티기", "pos": "딜러를 끝칸에 분산해 광역 스킬 피격 인원 줄이기"},
+    {"trait": "True Damage", "min": 4, "counter": "True Damage 진입 — 캐리를 안쪽에 숨기고 군중제어로 진입 끊기", "pos": "탱커를 양옆에 세워 캐리로 가는 길 막기"},
+    {"trait": "무법자", "min": 4, "counter": "무법자 측면 암살자 주의 — 끝칸에 캐리 숨기고 탱커로 중앙 방어", "pos": "캐리를 중앙 안쪽에 두고 탱커를 양 끝칸에 배치"},
+    {"trait": "고풍", "min": 4, "counter": "고풍 원거리 캐리(자야·리 신) — 측면 진입으로 먼저 끊기", "pos": "탱커 1열 중앙 · 캐리는 4열 양 끝칸에 분산"},
+    {"trait": "HEARTSTEEL", "min": 5, "counter": "하트스틸 탱커 벽 — 치감 + 방깎으로 앞라인부터 녹이고 아펠리오스 집중 포커스", "pos": "탱커·암살자로 4열 아펠리오스를 먼저 노리기"},
+    {"trait": "신동", "min": 3, "counter": "신동 스케일링 — 캐리(말자하·알룬)를 먼저 끊어 성장을 늦추기", "pos": "측면 진입으로 4열 캐리 집중 공격"},
+    {"trait": "재주꾼", "min": 3, "counter": "재주꾼 원거리 딜 — 측면 진입으로 캐리 먼저 끊기", "pos": "탱커를 1열에 두고 캐리를 양 끝칸에 분산"},
+    {"trait": "신속타격대", "min": 3, "counter": "신속타격대 공속 캐리 — 치감 + 군중제어로 공격 속도 늦추기", "pos": "탱커를 상대 캐리 앞에 붙여 딜 시간 벌기"},
+    {"trait": "클래식", "min": 4, "counter": "클래식 진 — 진의 사거리 밖에서 측면 진입으로 먼저 끊기", "pos": "탱커를 1열 중앙에 두고 암살자로 4열 진을 노리기"},
+    {"trait": "락", "min": 3, "counter": "락(베인·파이크) — 치감 + 집중 포커스로 캐리 먼저 끊기", "pos": "탱커를 1열에 깔고 캐리를 진영 안쪽에 두기"},
+    {"trait": "앙코르", "min": 2, "counter": "앙코르 캐리(루시안·이즈리얼) — 마법 방어와 치감으로 스킬 딜 버티기", "pos": "진형을 분산해 광역 스킬을 한 명에게만 맞히기"},
+    {"trait": "비전 마법사", "min": 2, "counter": "비전 마법사 광역 딜 — 마법 방어와 분산 배치로 버티기", "pos": "진형을 넓게 분산해 광역 스킬 피격 인원 줄이기"},
+    {"trait": "프론트맨", "min": 2, "counter": "프론트맨 탱커 라인 — 치감 + 방깎으로 앞라인부터 녹이기", "pos": "탱커로 앞줄 받치고 원딜은 3~4열에 배치"},
+    {"trait": "안무가", "min": 2, "counter": "안무가 지원형 — 캐리 먼저 끊으면 보드 화력이 급감", "pos": "측면 진입으로 4열 캐리 집중 공격"},
+    {"trait": "일류 비트", "min": 2, "counter": "일류 비트 캐리 — 치감 + 집중 포커스로 먼저 끊기", "pos": "탱커를 1열에 두고 딜러를 분산"},
+    {"trait": "스타 제조기", "min": 2, "counter": "스타 제조기 캐리 — 아이템 각을 끊고 집중 포커스", "pos": "탱커를 1열에 두고 캐리를 양 끝칸에 분산"},
+    {"trait": "매니저", "min": 2, "counter": "매니저 버프 — 버퍼를 먼저 끊으면 캐리 딜이 약해짐", "pos": "4열 버퍼·캐리 쪽으로 측면 진입"},
+]
+SCOUT_ROWS_CACHE = {}
+
+
+def scout_rows(data, c=None):
+    c = c or starter_ctx(data)
+    key = (id(data), len(c["comps"]))
+    cached = SCOUT_ROWS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    rows = []
+    for i, comp in enumerate(c["comps"]):
+        units, final_units = {}, {}
+
+        def add_line(b, is_final, _units=units, _final=final_units):
+            for u in b:
+                n = STARTER_BOARD_ALIAS.get(u.get("name", ""), u.get("name", ""))
+                role = u.get("role") or "sub"
+                if n not in _units or SCOUT_ROLE_RANK.get(role, 9) < SCOUT_ROLE_RANK.get(_units[n], 9):
+                    _units[n] = role
+                if is_final:
+                    _final[n] = _units[n]
+
+        add_line(comp.get("board") or [], True)
+        for lv in (comp.get("levels") or {}).values():
+            add_line((lv or {}).get("board") or [], False)
+        trait_counts = {}
+        for n in units:
+            ch = c["by_name"].get(n)
+            if not ch:
+                continue
+            for t in starter_parse_traits(ch.get("traits")):
+                if t in c["unique_traits"] or t not in c["trait_min"]:
+                    continue
+                trait_counts[t] = trait_counts.get(t, 0) + 1
+        active = [t for t, n in trait_counts.items() if n >= int(c["trait_min"].get(t) or 2)]
+        carries = [n for n in final_units if final_units[n] == "carry"]
+        if not carries:
+            carries = [n for n in units if units[n] == "carry"]
+        avg = comp.get("avg")
+        rows.append({
+            "idx": i, "name": comp.get("name", ""), "tier": comp.get("tier", ""),
+            "style": comp.get("style", ""), "level": str(comp.get("defaultLevel", "")),
+            "avg": float(avg) if isinstance(avg, (int, float)) and not isinstance(avg, bool) else None,
+            "units": units, "final_units": final_units, "trait_counts": trait_counts,
+            "active_traits": active, "carries": carries, "comp": comp,
+        })
+    SCOUT_ROWS_CACHE[key] = rows
+    return rows
+
+
+def scout_top_trait(row):
+    tc = row["trait_counts"]
+    best, bc = None, 0
+    for t in sorted(tc):
+        n = tc[t]
+        if t in row["active_traits"] and (n > bc or (n == bc and best and t < best)):
+            best, bc = t, n
+    if not best:
+        for t in sorted(tc):
+            if tc[t] > bc:
+                best, bc = t, tc[t]
+    return ("%s %d" % (best, bc)) if best else ""
+
+
+def scout_counter_tip(row):
+    tc = row["trait_counts"]
+    for r in SCOUT_COUNTERS:
+        if tc.get(r["trait"], 0) >= r["min"]:
+            return {"counter": r["counter"], "position": r["pos"], "rule": r["trait"]}
+    carry = (row["carries"][0] if row["carries"] else "상대 캐리")
+    return {"counter": carry + " 집중 포커스 — 치감·방깎 조합으로 앞라인부터 녹이기",
+            "position": "탱커 1열 중앙 · 캐리 3~4열 분산 배치", "rule": "default"}
+
+
+def scout_detect_text(text, data):
+    """OCR 텍스트에서 챔피언·시너지 이름 감지 (오버레이 화면 캡처 분석)."""
+    c = starter_ctx(data)
+    flat = re.sub(r"\s+", "", str(text or "").lower())
+    units, traits = [], []
+    if not flat:
+        return {"units": units, "traits": traits}
+    seen = {}
+    base_map = {}
+    for ch in c["champs"]:
+        n = ch.get("name", "")
+        base = re.sub(r"\s*\(.*\)\s*$", "", n)
+        if base and base != n:
+            base_map.setdefault(base, []).append(n)
+    for n in sorted([ch.get("name", "") for ch in c["champs"]], key=len, reverse=True):
+        key = re.sub(r"\s+", "", n.lower())
+        if key and key in flat and n not in seen:
+            seen[n] = 1
+            units.append(n)
+    for base, names in base_map.items():
+        bk = re.sub(r"\s+", "", base.lower())
+        if not any(n in seen for n in names) and bk and bk in flat:
+            for n in names:
+                if n not in seen:
+                    seen[n] = 1
+                    units.append(n)
+    for a, full in STARTER_BOARD_ALIAS.items():
+        if len(a) < 2:
+            continue
+        if a.lower() in flat and full not in seen:
+            seen[full] = 1
+            units.append(full)
+    tseen = {}
+    for t in c["trait_min"]:
+        if t in c["unique_traits"]:
+            continue
+        tk = re.sub(r"\s+", "", t.lower())
+        if tk and tk in flat and t not in tseen:
+            tseen[t] = 1
+            traits.append(t)
+    return {"units": units, "traits": traits}
+
+
+def scout_match(units=None, traits=None, data=None, my_champs=None, my_deck_idx=None,
+                limit=3, infer_my_deck=False, text=None):
+    """상대 기물/시너지 → 50덱 메타에서 상대 덱 Top N + 카운터/배치 + 내 덱과 겹침 경고."""
+    if text is not None:
+        det = scout_detect_text(text, data)
+        units = det["units"]
+        traits = det["traits"]
+    rows = scout_rows(data or {})
+    u_list, u_seen = [], {}
+    for n in (units or []):
+        if not n:
+            continue
+        name = STARTER_BOARD_ALIAS.get(str(n).strip(), str(n).strip())
+        if name not in u_seen:
+            u_seen[name] = 1
+            u_list.append(name)
+    t_list, t_seen = [], {}
+    for t in (traits or []):
+        t = str(t or "").strip()
+        if t and t not in t_seen:
+            t_seen[t] = 1
+            t_list.append(t)
+    my_list = []
+    for n in (my_champs or []):
+        name = STARTER_BOARD_ALIAS.get(n, n)
+        if name not in my_list:
+            my_list.append(name)
+    my_row = None
+    if isinstance(my_deck_idx, int) and 0 <= my_deck_idx < len(rows):
+        my_row = rows[my_deck_idx]
+    elif my_deck_idx is None and infer_my_deck and my_list:
+        best, best_hit = None, 0
+        for row in rows:
+            hit = 0
+            for m in my_list:
+                if m in row["units"]:
+                    hit += 2
+                if m in row["name"]:
+                    hit += 1
+            tro = STARTER_TIER_ORDER.get(row["tier"], 9)
+            tbo = STARTER_TIER_ORDER.get(best["tier"], 9) if best else 9
+            if hit > best_hit or (hit == best_hit and hit > 0 and best and tro < tbo):
+                best, best_hit = row, hit
+        my_row = best
+    my_deck_units = my_row["units"] if my_row else {}
+    my_champ_set = set(my_list)
+    has_units, has_traits = bool(u_list), bool(t_list)
+    matches = []
+    for row in rows:
+        u_score = 0.0
+        matched_units, missed_units = [], []
+        for n in u_list:
+            role = row["units"].get(n)
+            if not role:
+                missed_units.append(n)
+                continue
+            w = 3.0 if role == "carry" else (2.2 if role == "tank" else 1.6)
+            if n not in row["final_units"]:
+                w *= 0.75
+            u_score += w
+            matched_units.append({"name": n, "role": role, "final": n in row["final_units"]})
+        t_score = 0.0
+        matched_traits = []
+        for t in t_list:
+            if t in row["active_traits"]:
+                t_score += 2.5
+                matched_traits.append({"trait": t, "active": True, "count": row["trait_counts"].get(t, 0)})
+            elif row["trait_counts"].get(t, 0) > 0:
+                t_score += 1.2
+                matched_traits.append({"trait": t, "active": False, "count": row["trait_counts"].get(t, 0)})
+        if not matched_units and not matched_traits:
+            continue
+        ev_u = 0.6 if len(u_list) <= 1 else (0.8 if len(u_list) == 2 else 1.0)
+        raw_u = ((0.65 * min(1.0, u_score / (3.0 * len(u_list))) + 0.35 * (len(matched_units) / len(u_list))) * ev_u) if has_units else 0.0
+        ev_t = 0.5 if len(t_list) <= 1 else (0.7 if len(t_list) == 2 else (0.85 if len(t_list) == 3 else 1.0))
+        raw_t = ((0.65 * min(1.0, t_score / (2.5 * len(t_list))) + 0.35 * (len(matched_traits) / len(t_list))) * ev_t) if has_traits else 0.0
+        conf = (0.75 * raw_u + 0.25 * raw_t) if (has_units and has_traits) else (raw_u if has_units else raw_t)
+        overlap = []
+        for m in matched_units:
+            mine_champ = m["name"] in my_champ_set
+            mine_deck = m["name"] in my_deck_units
+            if mine_champ or mine_deck:
+                overlap.append({"name": m["name"], "role": m["role"], "mine_champ": mine_champ, "mine_deck": mine_deck})
+        ct = scout_counter_tip(row)
+        name_bonus = 0.0
+        for n in u_list:
+            base = re.sub(r"\s*\(.*\)\s*$", "", n)
+            if n in row["name"] or (base and base in row["name"]):
+                name_bonus += 1.5
+        matches.append({
+            "idx": row["idx"], "name": row["name"], "tier": row["tier"],
+            "tier_label": STARTER_TIER_LABEL.get(row["tier"], row["tier"]),
+            "style": row["style"], "level": row["level"], "avg": row["avg"],
+            "score": round(u_score + t_score + name_bonus, 2), "confidence": int(round(conf * 100)),
+            "matched_units": matched_units, "missed_units": missed_units, "matched_traits": matched_traits,
+            "carries": row["carries"][:3], "top_trait": scout_top_trait(row),
+            "overlap": overlap, "overlap_warning": bool(overlap),
+            "overlap_names": [x["name"] for x in overlap],
+            "counter": ct["counter"], "position": ct["position"], "rule": ct["rule"],
+            "tip": "카운터: %s · 배치: %s" % (ct["counter"], ct["position"]),
+        })
+    matches.sort(key=lambda m: (-m["confidence"], -m["score"], STARTER_TIER_ORDER.get(m["tier"], 9),
+                                m["avg"] if m["avg"] is not None else 9.0, m["idx"]))
+    top = matches[:limit]
+    return {
+        "detected": {"units": u_list, "traits": t_list}, "text": text or "",
+        "my_deck": ({"idx": my_row["idx"], "name": my_row["name"], "tier": my_row["tier"],
+                     "units": list(my_row["final_units"].keys())} if my_row else None),
+        "my_champs": list(my_list), "matches": top, "total": len(matches),
+        "overlap_warning": any(m["overlap_warning"] for m in top),
+    }
+
+
+def parse_riot_ids(text):
+    """Riot ID("닉네임#KR1") 목록 파싱 — 줄바꿈·쉼표·세미콜론 구분 · #태그 없으면 KR1 자동 · 최대 7명."""
+    raw = re.split(r"[\n,;]+", str(text or "").replace("＃", "#"))
+    entries, seen, extra = [], {}, 0
+    for part in raw:
+        s = part.strip()
+        if not s:
+            continue
+        idx = s.rfind("#")
+        assumed = False
+        if idx > 0:
+            name = s[:idx].strip()
+            tag = s[idx + 1:].strip()
+        else:
+            name, tag, assumed = s, "", True
+        if not name:
+            continue
+        name = name[:16]
+        tag = re.sub(r"[^0-9A-Za-z]", "", tag).upper()[:5]
+        if not tag:
+            tag, assumed = "KR1", True
+        key = (name + "#" + tag).lower()
+        if key in seen:
+            continue
+        seen[key] = 1
+        if len(entries) >= 7:
+            extra += 1
+            continue
+        entries.append({"gameName": name, "tagLine": tag, "riotId": name + "#" + tag, "assumedTag": assumed})
+    return {"entries": entries, "count": len(entries), "extra": extra}
+
+
+def riot_links(entry, region="kr"):
+    """상대 프로필 1탭 링크 (OP.GG TFT · tactics.tools · lolchess) — 전부 공개 페이지."""
+    if isinstance(entry, str):
+        p = parse_riot_ids(entry)["entries"]
+        entry = p[0] if p else None
+    if not entry or not entry.get("gameName"):
+        return None
+    reg = re.sub(r"[^a-z0-9]", "", str(region or "kr").lower()) or "kr"
+    if len(reg) < 2 or len(reg) > 4:
+        reg = "kr"
+    g = urllib.parse.quote(str(entry["gameName"]), safe="")
+    t = urllib.parse.quote(str(entry.get("tagLine") or "KR1"), safe="")
+    return {
+        "opgg": "https://op.gg/tft/summoners/%s/%s-%s" % (reg, g, t),
+        "tactics": "https://tactics.tools/player/%s/%s/%s" % (reg, g, t),
+        "lolchess": "https://lolchess.gg/profile/%s/%s-%s" % (reg, g, t),
+    }
 
 
 def board_cell_metrics(width):
@@ -3055,17 +3561,21 @@ class UpdateChecker(threading.Thread):
 
 
 class GlobalHotkey(threading.Thread):
-    """Windows 전용 전역 F8 핫키 (ctypes / user32만 사용). 실패해도 조용히 넘어간다."""
+    """Windows 전역 핫키 (ctypes / user32만 사용). 실패해도 조용히 넘어간다.
+    기본 F8(표시/숨김) · vk/hotkey_id 로 F9(스카우팅 캡처) 등 추가 등록 가능."""
 
     HOTKEY_ID = 0xA11
     VK_F8 = 0x77
+    VK_F9 = 0x78
     MOD_NOREPEAT = 0x4000
     WM_HOTKEY = 0x0312
     WM_QUIT = 0x0012
 
-    def __init__(self, callback=None):
+    def __init__(self, callback=None, vk=None, hotkey_id=None):
         super().__init__(daemon=True, name="global-hotkey")
         self.callback = callback
+        self.vk = int(vk) if vk is not None else self.VK_F8
+        self.hotkey_id = int(hotkey_id) if hotkey_id is not None else self.HOTKEY_ID
         self._tid = 0
         self.active = False
 
@@ -3076,12 +3586,12 @@ class GlobalHotkey(threading.Thread):
 
             user32 = ctypes.windll.user32
             self._tid = int(ctypes.windll.kernel32.GetCurrentThreadId())
-            if not user32.RegisterHotKey(None, self.HOTKEY_ID, self.MOD_NOREPEAT, self.VK_F8):
+            if not user32.RegisterHotKey(None, self.hotkey_id, self.MOD_NOREPEAT, self.vk):
                 return
             self.active = True
             msg = wintypes.MSG()
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-                if msg.message == self.WM_HOTKEY and int(msg.wParam) == self.HOTKEY_ID:
+                if msg.message == self.WM_HOTKEY and int(msg.wParam) == self.hotkey_id:
                     if self.callback is not None:
                         try:
                             self.callback()
@@ -3094,7 +3604,7 @@ class GlobalHotkey(threading.Thread):
                 try:
                     import ctypes
 
-                    ctypes.windll.user32.UnregisterHotKey(None, self.HOTKEY_ID)
+                    ctypes.windll.user32.UnregisterHotKey(None, self.hotkey_id)
                 except Exception:
                     pass
 
@@ -3307,14 +3817,36 @@ class OverlayApp:
         self._resize = None
         self._wrap_labels = []
 
-        # 초반추천 상태 (기물 · 재료 · 완성템)
+        # 초반추천 상태 (기물 · 재료 · 완성템) + 해금 경고 기준 스테이지 (v1.0.6)
         self.starter_selected = None
         self.starter_comps = {}
         self.starter_picked = []
         self.starter_query = ""
         self.starter_cost = "all"
         self.starter_show_all = False
+        self.starter_stage = "auto"
         self._starter_saved = None
+
+        # 스카우팅 상태 (v1.0.6 — 상대 덱 추정 · 겹침 · 카운터 · Riot ID 링크 · F9 OCR)
+        self.scout_units = []
+        self.scout_traits = []
+        self.scout_query = ""
+        self.scout_riot_text = ""
+        self.scout_last_result = None
+        self._scout_loaded = False
+        self._scout_saved = None
+        self._scout_busy = False
+        self._scout_hotkey_event = threading.Event()
+        self.scout_hotkey = None
+        self.scout_box = None
+        self.scout_status = None
+        self.scout_my_lbl = None
+        self.scout_btn = None
+        self.scout_sel_flow = None
+        self.scout_pick_flow = None
+        self.scout_search_var = None
+        self.scout_riot_box = None
+        self.scout_riot_widget = None
 
         # 창 크기·위치 상태
         self.settings_file = None
@@ -3379,7 +3911,8 @@ class OverlayApp:
         self._start_update_check()
 
         self.tabs = {"live": self.tab_live, "meta": self.tab_meta,
-                     "starter": self.tab_starter, "slam": self.tab_slam, "tips": self.tab_tips}
+                     "starter": self.tab_starter, "scout": self.tab_scout,
+                     "slam": self.tab_slam, "tips": self.tab_tips}
         self.show_tab("live")
         self._render_smeech()
         self._render_meta()
@@ -3387,6 +3920,8 @@ class OverlayApp:
         self._render_tips()
         self._ensure_starter_state()
         self._render_starter()
+        self._ensure_scout_state()
+        self._render_scout()
         self._tick()
 
     # ------------------------------------------------------------------ setup
@@ -3469,6 +4004,7 @@ class OverlayApp:
         if saved:
             self.fav_decks = list(saved.get("fav_decks") or [])
             self._starter_saved = saved.get("starter") if isinstance(saved.get("starter"), dict) else None
+            self._scout_saved = saved.get("scout") if isinstance(saved.get("scout"), dict) else None
             sv_w = saved.get("width", dw)
             sv_h = saved.get("height", dh)
             sv_x = saved.get("x", x)
@@ -3599,7 +4135,7 @@ class OverlayApp:
         tabbar.pack(fill="x")
         self.tabbar = tabbar
         self.tab_btns = {}
-        for i, (key, label) in enumerate((("live", "실시간"), ("meta", "메타"), ("starter", "초반추천"), ("slam", "초반템"), ("tips", "삼신기"))):
+        for i, (key, label) in enumerate((("live", "실시간"), ("meta", "메타"), ("starter", "초반추천"), ("scout", "스카우팅"), ("slam", "초반템"), ("tips", "삼신기"))):
             tb = TabButton(tabbar, label, lambda k=key: self.show_tab(k), self.f_bold)
             tb.grid(row=0, column=i, sticky="ew", padx=1)
             tabbar.grid_columnconfigure(i, weight=1, uniform="tabs")
@@ -3617,12 +4153,14 @@ class OverlayApp:
         self.tab_live = tk.Frame(self.body, bg=BG)
         self.tab_meta = tk.Frame(self.body, bg=BG)
         self.tab_starter = tk.Frame(self.body, bg=BG)
+        self.tab_scout = tk.Frame(self.body, bg=BG)
         self.tab_slam = tk.Frame(self.body, bg=BG)
         self.tab_tips = tk.Frame(self.body, bg=BG)
 
         self._build_tab_live()
         self._build_tab_meta()
         self._build_tab_starter()
+        self._build_tab_scout()
         self._build_tab_slam()
         self._build_tab_tips()
 
@@ -4726,7 +5264,7 @@ class OverlayApp:
     def show_tab(self, key):
         self.tab_key = key
         for k, frame in (("live", self.tab_live), ("meta", self.tab_meta),
-                         ("starter", self.tab_starter),
+                         ("starter", self.tab_starter), ("scout", self.tab_scout),
                          ("slam", self.tab_slam), ("tips", self.tab_tips)):
             if k == key:
                 frame.pack(fill="both", expand=True)
@@ -4736,6 +5274,8 @@ class OverlayApp:
             btn.set_active(k == key)
         if key == "starter":
             self._render_starter()
+        if key == "scout":
+            self._render_scout()
 
     # ------------------------------------------------------------------ live
     def toggle_demo(self):
@@ -4759,6 +5299,13 @@ class OverlayApp:
                 self.hotkey.start()
             except Exception:
                 self.hotkey = None
+            try:
+                # F9: 스카우팅 화면 캡처 OCR (F8은 오버레이 표시/숨김)
+                self.scout_hotkey = GlobalHotkey(callback=self._scout_hotkey_event.set,
+                                                 vk=GlobalHotkey.VK_F9, hotkey_id=0xA12)
+                self.scout_hotkey.start()
+            except Exception:
+                self.scout_hotkey = None
 
     def _lcu_snapshot(self):
         try:
@@ -4783,6 +5330,13 @@ class OverlayApp:
             if self._hotkey_event.is_set():
                 self._hotkey_event.clear()
                 self.toggle_hide()
+            if getattr(self, "_scout_hotkey_event", None) is not None and self._scout_hotkey_event.is_set():
+                self._scout_hotkey_event.clear()
+                try:
+                    self.show_tab("scout")
+                except Exception:
+                    pass
+                self.scout_capture_ocr()
             self._check_update_result()
             self._poll_auto_update()
             if getattr(self, "update_stage", "") == "restarting":
@@ -5176,6 +5730,13 @@ class OverlayApp:
                 "selected": self.starter_selected,
                 "comps": self.starter_comps,
                 "picked": self.starter_picked,
+                "stage": unlock_stage_key(getattr(self, "starter_stage", "auto")),
+            }
+        if getattr(self, "_scout_loaded", False):
+            data["scout"] = {
+                "units": list(getattr(self, "scout_units", []) or []),
+                "traits": list(getattr(self, "scout_traits", []) or []),
+                "riot_text": getattr(self, "scout_riot_text", "") or "",
             }
         return data
 
@@ -5303,9 +5864,17 @@ class OverlayApp:
 
     def _open_tier_state(self, state):
         panel = state["panel"]
+        cur_stage = unlock_stage_key(getattr(self, "starter_stage", "auto"))
+        if state.get("built") and state.get("unlock_stage") != cur_stage:
+            try:
+                self._clear(panel)
+            except Exception:
+                pass
+            state["built"] = False
         if not state["built"]:
             self._build_tier_panel(panel, state["r"], state)
             state["built"] = True
+            state["unlock_stage"] = cur_stage
         panel.pack(fill="x")
         state["cue"].configure(text="배치도 ▴")
 
@@ -5364,6 +5933,28 @@ class OverlayApp:
             self._wrap_pair(tip, body, 22)
             if state is not None:
                 state["tip_lbl"] = tip
+        # v1.0.6 — 이 덱의 해금 기물 조건·데드라인·경고 (초반추천 기준 스테이지 반영)
+        try:
+            ua = unlock_alerts_for_comp(r, getattr(self, "starter_stage", "auto"), self.data)
+        except Exception:
+            ua = {"unlocks": []}
+        if ua.get("unlocks"):
+            ub = tk.Frame(body, bg=CARD2)
+            ub.pack(fill="x", pady=(6, 0))
+            col = {"critical": BAD, "warn": GOLD, "info": ACCENT}.get(ua.get("level"), ACCENT)
+            uh = tk.Label(ub, text="해금 조건 · 데드라인  " + (ua.get("summary") or ""), bg=CARD2, fg=col,
+                          font=self.f_small, anchor="w", justify="left", padx=8, pady=4)
+            uh.pack(fill="x")
+            self._wrap_pair(uh, ub, 22)
+            for u in ua["unlocks"][:4]:
+                ico = "🚨" if u.get("overdue") else ("⚠️" if u.get("level") == "critical" else ("▲" if u.get("level") == "warn" else "○"))
+                txt = "%s %s [%s] %s" % (ico, u["name"], u["deadline"], u["cond"])
+                if u.get("line"):
+                    txt += " — " + u["line"]
+                col2 = BAD if (u.get("overdue") or u.get("level") == "critical") else (GOLD if u.get("level") == "warn" else MUTED)
+                ul = tk.Label(ub, text=txt, bg=CARD2, fg=col2, font=self.f_tiny, anchor="w", justify="left", padx=8, pady=2)
+                ul.pack(fill="x")
+                self._wrap_pair(ul, ub, 22)
 
     def _set_tier_level(self, state, key):
         """레벨 칩 클릭: 배치도 캔버스·헤더·배치 핵심 문구를 즉시 그 레벨로 전환."""
@@ -5840,6 +6431,7 @@ class OverlayApp:
         self.starter_query = ""
         self.starter_cost = "all"
         self.starter_show_all = False
+        self.starter_stage = unlock_stage_key(saved.get("stage") if isinstance(saved, dict) else "auto")
 
     def _starter_save(self):
         try:
@@ -5861,6 +6453,7 @@ class OverlayApp:
         self.starter_query = ""
         self.starter_cost = "all"
         self.starter_show_all = False
+        self.starter_stage = "auto"
         try:
             if hasattr(self, "starter_search_var"):
                 self.starter_search_var.set("")
@@ -5976,6 +6569,27 @@ class OverlayApp:
         self.starter_show_all = not self.starter_show_all
         self._render_starter()
 
+    def _starter_set_stage(self, val):
+        """해금 경고 기준 스테이지 칩 (자동 · 2 · 3 · 4 · 5스테이지+)."""
+        self._ensure_starter_state()
+        self.starter_stage = unlock_stage_key(val)
+        self._starter_save()
+        self._render_starter()
+
+    def _starter_render_stage(self):
+        flow = getattr(self, "starter_stage_flow", None)
+        if flow is None:
+            return
+        flow.clear()
+        cur = unlock_stage_key(getattr(self, "starter_stage", "auto"))
+        for val, label in UNLOCK_STAGE_CHIPS:
+            on = (cur == val)
+            b = FlatButton(flow, label, lambda v=val: self._starter_set_stage(v),
+                           bg=ACCENT if on else CARD, fg="#08111d" if on else MUTED,
+                           hover="#6ab3ff" if on else CARD2, padx=8, pady=2, font=self.f_small)
+            flow.add(b)
+        flow.after_idle(flow.relayout)
+
     def _build_tab_starter(self):
         tab = self.tab_starter
         self.starter_scroll = ScrollFrame(tab, bg=BG)
@@ -6052,6 +6666,11 @@ class OverlayApp:
         self.starter_decks_title = tk.Label(sm, text="5 · 추천 최종 덱 Top 5", bg=BG, fg=TEXT, font=self.f_bold,
                                             anchor="w")
         self.starter_decks_title.pack(fill="x", padx=(0, 6), pady=(8, 2))
+        stage_row = tk.Frame(sm, bg=BG)
+        stage_row.pack(fill="x", padx=(0, 6), pady=(2, 2))
+        tk.Label(stage_row, text="해금 경고 기준", bg=BG, fg=MUTED, font=self.f_tiny).pack(side="left", padx=(0, 5))
+        self.starter_stage_flow = FlowFrame(stage_row, bg=BG, hgap=4, vgap=4)
+        self.starter_stage_flow.pack(side="left", fill="x", expand=True)
         self.starter_decks_box = tk.Frame(sm, bg=BG)
         self.starter_decks_box.pack(fill="x", padx=(0, 6), pady=(0, 4))
         note = tk.Label(sm, text="점수 = 기물 일치(캐리 12·탱커 8·서브 6, 2★ ×1.2·3★ ×1.4) + 덱에서 실제 켜지는 공유 시너지 8(선택 2명↑ +2) "
@@ -6075,6 +6694,7 @@ class OverlayApp:
         self._starter_render_items(res)
         self._starter_render_traits(res)
         self._starter_render_slams(res)
+        self._starter_render_stage()
         self._starter_render_decks(res)
 
     def _starter_render_sel(self, res):
@@ -6368,6 +6988,461 @@ class OverlayApp:
                            anchor="w", justify="left", padx=7, pady=4)
             tip.pack(fill="x", padx=8, pady=(3, 6))
             self._wrap_pair(tip, card, 32)
+            # v1.0.6 — 해금 조건 · 데드라인 · 주의 경고
+            comp = None
+            try:
+                comp = (self.data.get("META_TIERS") or [])[d.get("idx")]
+            except Exception:
+                comp = None
+            ua = unlock_alerts_for_comp(comp if comp is not None else d, getattr(self, "starter_stage", "auto"), self.data)
+            if ua.get("unlocks"):
+                ub = tk.Frame(card, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+                ub.pack(fill="x", padx=8, pady=(0, 6))
+                scol = {"critical": BAD, "warn": GOLD, "info": MUTED}.get(ua.get("level"), MUTED)
+                uh = tk.Label(ub, text="해금 조건 · 데드라인  " + (ua.get("summary") or ""), bg=CARD, fg=scol,
+                              font=self.f_small, anchor="w", justify="left", padx=7, pady=3)
+                uh.pack(fill="x")
+                self._wrap_pair(uh, ub, 32)
+                for u in ua["unlocks"][:5]:
+                    ico = "🚨" if u.get("overdue") else ("⚠️" if u.get("level") == "critical" else ("▲" if u.get("level") == "warn" else "○"))
+                    txt = "%s %s [%s] %s" % (ico, u["name"], u["deadline"], u["cond"])
+                    if u.get("line"):
+                        txt += " — " + u["line"]
+                    col = BAD if (u.get("overdue") or u.get("level") == "critical") else (GOLD if u.get("level") == "warn" else MUTED)
+                    ul = tk.Label(ub, text=txt, bg=CARD2 if u.get("level") != "info" else CARD, fg=col,
+                                  font=self.f_tiny, anchor="w", justify="left", padx=7, pady=2)
+                    ul.pack(fill="x", padx=3, pady=1)
+                    self._wrap_pair(ul, ub, 34)
+
+    # ------------------------------------------------------------------ 스카우팅 (v1.0.6)
+    def _ensure_scout_state(self):
+        """스카우팅 상태(상대 기물·시너지·Riot ID 입력)를 설정 파일 값 또는 빈 상태로 채운다."""
+        if getattr(self, "_scout_loaded", False):
+            return
+        self._scout_loaded = True
+        saved = getattr(self, "_scout_saved", None) or {}
+        c = starter_ctx(self.data)
+        raw_units = saved.get("units") if isinstance(saved, dict) else None
+        units = []
+        for n in (raw_units or []):
+            if not isinstance(n, str):
+                continue
+            n = STARTER_BOARD_ALIAS.get(n, n)
+            if n in c["by_name"] and n not in units:
+                units.append(n)
+        self.scout_units = units[:SCOUT_MAX_UNITS]
+        raw_traits = saved.get("traits") if isinstance(saved, dict) else None
+        traits = []
+        for t in (raw_traits or []):
+            if isinstance(t, str) and t not in traits:
+                traits.append(t)
+        self.scout_traits = traits[:8]
+        self.scout_riot_text = str(saved.get("riot_text") or "") if isinstance(saved, dict) else ""
+        self.scout_query = ""
+
+    def _scout_save(self):
+        try:
+            self._schedule_save()
+        except Exception:
+            pass
+
+    def _scout_toggle_unit(self, name):
+        self._ensure_scout_state()
+        n = STARTER_BOARD_ALIAS.get(name, name)
+        c = starter_ctx(self.data)
+        if n not in c["by_name"]:
+            return
+        if n in self.scout_units:
+            self.scout_units = [x for x in self.scout_units if x != n]
+        elif len(self.scout_units) < SCOUT_MAX_UNITS:
+            self.scout_units.append(n)
+        self._scout_save()
+        self._render_scout()
+
+    def _scout_clear_units(self):
+        self._ensure_scout_state()
+        self.scout_units = []
+        self.scout_traits = []
+        self._scout_save()
+        self._render_scout()
+
+    def _scout_remove_trait(self, trait):
+        self._ensure_scout_state()
+        self.scout_traits = [t for t in self.scout_traits if t != trait]
+        self._scout_save()
+        self._render_scout()
+
+    def _on_scout_query(self, *_a):
+        try:
+            self._ensure_scout_state()
+            self.scout_query = self.scout_search_var.get() or ""
+            self._scout_render_picker()
+        except Exception:
+            pass
+
+    def _scout_render_picker(self):
+        flow = getattr(self, "scout_pick_flow", None)
+        if flow is None:
+            return
+        self._ensure_scout_state()
+        c = starter_ctx(self.data)
+        raw = (self.scout_query or "").strip()
+        q = raw.lower()
+        champs = list(c["champs"])
+        if q:
+            def _hay(ch):
+                return (str(ch.get("name", "")) + " " + str(ch.get("traits", "")) + " " + str(ch.get("role", ""))).lower()
+            champs = [ch for ch in champs if q in _hay(ch) or raw.replace(" ", "") in _hay(ch)]
+        champs.sort(key=lambda ch: (int(ch.get("cost") or 0), str(ch.get("name", ""))))
+        flow.clear()
+        if not champs:
+            flow.add(tk.Label(flow, text="검색 결과 없음", bg=BG, fg=DIM, font=self.f_small))
+        for ch in champs:
+            name = ch.get("name", "")
+            on = name in self.scout_units
+            un = "해금" in str(ch.get("note") or "")
+            label = "%s %d코%s" % (name, int(ch.get("cost") or 0), "·해금" if un else "")
+            b = FlatButton(flow, label, lambda n=name: self._scout_toggle_unit(n),
+                           bg=CHIP_ON_BG if on else CARD2, fg=CHIP_ON_FG if on else TEXT,
+                           hover=CHIP_ON_HOVER if on else CARD_HOVER, padx=7, pady=2, font=self.f_small)
+            flow.add(b)
+        flow.after_idle(flow.relayout)
+
+    def _render_scout(self):
+        if not hasattr(self, "scout_sel_flow"):
+            return
+        self._ensure_scout_state()
+        self._ensure_starter_state()
+        c = starter_ctx(self.data)
+        my_champs = [s["name"] for s in (self.starter_selected or [])]
+        try:
+            rec = starter_recommend(self.starter_selected, self.starter_comps, self.starter_picked,
+                                    self.data, top_n=1, ctx=c)
+            my_deck = rec["decks"][0] if rec.get("decks") else None
+        except Exception:
+            my_deck = None
+        if my_deck:
+            txt = "내 덱 기준: %s · 보유 기물 %s" % (my_deck.get("name", ""), " · ".join(my_champs) if my_champs else "없음")
+        else:
+            txt = "내 덱 기준: 초반추천에서 기물을 고르면 내 덱과 겹침을 자동 비교합니다"
+        try:
+            if self.scout_my_lbl is not None:
+                self.scout_my_lbl.configure(text=txt)
+        except Exception:
+            pass
+        try:
+            w = getattr(self, "scout_riot_widget", None)
+            if w is not None:
+                cur = w.get("1.0", "end") or ""
+                if str(cur).strip() != (self.scout_riot_text or "").strip():
+                    w.delete("1.0", "end")
+                    w.insert("1.0", self.scout_riot_text or "")
+        except Exception:
+            pass
+        # 선택된 상대 기물 칩
+        self.scout_sel_flow.clear()
+        if not self.scout_units:
+            self.scout_sel_flow.add(tk.Label(self.scout_sel_flow, text="상대 보드에서 본 기물을 아래에서 탭하세요 (최대 %d명)" % SCOUT_MAX_UNITS,
+                                             bg=BG, fg=DIM, font=self.f_small))
+        for n in self.scout_units:
+            ch = c["by_name"].get(n, {})
+            un = "해금" in str(ch.get("note") or "")
+            label = "%s %d코%s ×" % (n, int(ch.get("cost") or 0), "·해금" if un else "")
+            b = FlatButton(self.scout_sel_flow, label, lambda nn=n: self._scout_toggle_unit(nn),
+                           bg=CHIP_ON_BG, fg=CHIP_ON_FG, hover=CHIP_ON_HOVER, padx=7, pady=2, font=self.f_small)
+            self.scout_sel_flow.add(b)
+        for t in (self.scout_traits or []):
+            b = FlatButton(self.scout_sel_flow, "%s ×" % t, lambda tt=t: self._scout_remove_trait(tt),
+                           bg="#3b2f12", fg=GOLD, hover="#4a3a16", padx=7, pady=2, font=self.f_small)
+            self.scout_sel_flow.add(b)
+        self.scout_sel_flow.after_idle(self.scout_sel_flow.relayout)
+        self._scout_render_picker()
+        res = scout_match(self.scout_units, self.scout_traits, self.data, my_champs=my_champs,
+                          my_deck_idx=(my_deck.get("idx") if my_deck else None), limit=3)
+        self.scout_last_result = res
+        self._render_scout_results(res)
+        self._render_scout_riot()
+
+    def _render_scout_results(self, res):
+        box = getattr(self, "scout_box", None)
+        if box is None:
+            return
+        self._clear(box)
+        det = res.get("detected") or {}
+        units = det.get("units") or []
+        traits = det.get("traits") or []
+        if not units and not traits:
+            tk.Label(box, text="상대 기물을 1~3명 탭하면 50덱 메타에서 상대 덱 Top 3 · 카운터/배치 · 내 덱과 겹침을 보여 드려요.",
+                     bg=BG, fg=DIM, font=self.f_small, anchor="w", justify="left").pack(fill="x")
+            return
+        matches = res.get("matches") or []
+        if not matches:
+            tk.Label(box, text="선택한 기물로는 50덱 메타에서 맞는 덱을 찾지 못했어요. 다른 기물을 1~2명 더 탭해 보세요.",
+                     bg=BG, fg=GOLD, font=self.f_small, anchor="w", justify="left").pack(fill="x")
+            return
+        det_txt = "감지: " + " · ".join(units) + ((" · 시너지 " + " · ".join(traits)) if traits else "")
+        dl = tk.Label(box, text=det_txt, bg=BG, fg=MUTED, font=self.f_tiny, anchor="w", justify="left")
+        dl.pack(fill="x", pady=(0, 2))
+        self._wrap_pair(dl, box, 16)
+        tcol = {"OP": BAD, "S": GOLD, "A": ACCENT, "B": MUTED, "C": DIM, "X": BAD}
+        for i, m in enumerate(matches, 1):
+            card = tk.Frame(box, bg=CARD, highlightthickness=1,
+                            highlightbackground=(GOLD if m.get("overlap_warning") else (ACCENT if i == 1 else BORDER)))
+            card.pack(fill="x", pady=2)
+            head = tk.Frame(card, bg=CARD)
+            head.pack(fill="x", padx=8, pady=(5, 1))
+            tk.Label(head, text="#%d" % i, bg=CARD, fg=TEXT, font=self.f_bold).pack(side="left")
+            tk.Label(head, text=m.get("tier_label", ""), bg=CARD, fg=tcol.get(m.get("tier"), MUTED),
+                     font=self.f_bold).pack(side="left", padx=(5, 4))
+            nl = tk.Label(head, text=m.get("name", ""), bg=CARD, fg=TEXT, font=self.f_bold, anchor="w", justify="left")
+            nl.pack(side="left", fill="x", expand=True)
+            tk.Label(head, text="일치 %d%%" % int(m.get("confidence", 0)), bg=CARD, fg=GOOD, font=self.f_bold).pack(side="right")
+            self._wrap_pair(nl, card, 90)
+            meta_bits = []
+            if m.get("style"):
+                meta_bits.append(m.get("style"))
+            if m.get("level"):
+                meta_bits.append("%s렙" % m.get("level"))
+            if m.get("top_trait"):
+                meta_bits.append(m.get("top_trait"))
+            if m.get("carries"):
+                meta_bits.append("캐리 " + "·".join(m.get("carries") or []))
+            ml = tk.Label(card, text=" · ".join(meta_bits), bg=CARD, fg=MUTED, font=self.f_tiny, anchor="w", justify="left")
+            ml.pack(fill="x", padx=8)
+            self._wrap_pair(ml, card, 24)
+            hits = " · ".join("%s(%s)" % (u["name"], STARTER_ROLE_KO.get(u["role"], u["role"])) for u in (m.get("matched_units") or []))
+            hl = tk.Label(card, text="일치 기물  " + hits, bg=CARD, fg=TEXT, font=self.f_small, anchor="w", justify="left")
+            hl.pack(fill="x", padx=8, pady=(2, 0))
+            self._wrap_pair(hl, card, 24)
+            if m.get("matched_traits"):
+                tl = tk.Label(card, text="시너지  " + " · ".join("%s %s" % (t["trait"], "활성" if t.get("active") else t.get("count")) for t in m["matched_traits"]),
+                              bg=CARD, fg=TEXT, font=self.f_small, anchor="w", justify="left")
+                tl.pack(fill="x", padx=8, pady=(1, 0))
+                self._wrap_pair(tl, card, 24)
+            if m.get("missed_units"):
+                ml2 = tk.Label(card, text="불일치  " + " · ".join(m["missed_units"]), bg=CARD, fg=MUTED,
+                               font=self.f_small, anchor="w", justify="left")
+                ml2.pack(fill="x", padx=8, pady=(1, 0))
+                self._wrap_pair(ml2, card, 24)
+            if m.get("overlap_warning"):
+                parts = []
+                for x in (m.get("overlap") or []):
+                    tag = "(보유·내 덱)" if (x.get("mine_champ") and x.get("mine_deck")) else ("(보유 기물)" if x.get("mine_champ") else "(내 덱)")
+                    parts.append(x.get("name", "") + tag)
+                ol = tk.Label(card, text="⚠️ 내 덱과 겹침! " + " · ".join(parts), bg="#3b2f12", fg=GOLD,
+                              font=self.f_small, anchor="w", justify="left", padx=7, pady=4)
+                ol.pack(fill="x", padx=8, pady=(3, 0))
+                self._wrap_pair(ol, card, 32)
+            tip = tk.Label(card, text=m.get("tip", ""), bg=CARD2, fg=CHIP_ON_FG, font=self.f_small,
+                           anchor="w", justify="left", padx=7, pady=4)
+            tip.pack(fill="x", padx=8, pady=(3, 6))
+            self._wrap_pair(tip, card, 32)
+
+    def _render_scout_riot(self):
+        box = getattr(self, "scout_riot_box", None)
+        if box is None:
+            return
+        self._clear(box)
+        text = self.scout_riot_text or ""
+        parsed = parse_riot_ids(text)
+        entries = parsed["entries"]
+        if not text.strip():
+            tk.Label(box, text="로비에서 본 상대 Riot ID(닉네임#KR1)를 한 줄에 하나씩 또는 쉼표로 최대 7명 입력하면 OP.GG·tactics.tools·lolchess 링크를 만들어 드려요. #태그가 없으면 KR1로 붙입니다.",
+                     bg=BG, fg=DIM, font=self.f_small, anchor="w", justify="left").pack(fill="x")
+            return
+        if not entries:
+            tk.Label(box, text="Riot ID 형식이 아니에요. 예: Hide on bush#KR1", bg=BG, fg=GOLD,
+                     font=self.f_small, anchor="w", justify="left").pack(fill="x")
+            return
+        for en in entries:
+            row = tk.Frame(box, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+            row.pack(fill="x", pady=2)
+            inner = tk.Frame(row, bg=CARD)
+            inner.pack(fill="x", padx=8, pady=5)
+            name_txt = "%s#%s%s" % (en["gameName"], en["tagLine"], "  (#KR1 자동)" if en.get("assumedTag") else "")
+            nl = tk.Label(inner, text=name_txt, bg=CARD, fg=TEXT, font=self.f_bold, anchor="w", justify="left")
+            nl.pack(fill="x")
+            self._wrap_pair(nl, inner, 24)
+            links = tk.Frame(inner, bg=CARD)
+            links.pack(fill="x", pady=(4, 0))
+            lk = riot_links(en, "kr") or {}
+            for label, key in (("OP.GG", "opgg"), ("tactics.tools", "tactics"), ("lolchess", "lolchess")):
+                url = lk.get(key) or ""
+                FlatButton(links, label, lambda u=url: self._open_external(u), bg=CARD2, fg=ACCENT,
+                           hover=CARD_HOVER, padx=8, pady=2, font=self.f_small).pack(side="left", padx=(0, 4))
+        if parsed.get("extra"):
+            tk.Label(box, text="최대 7명까지만 표시했어요 (%d명 생략)." % parsed["extra"], bg=BG, fg=MUTED,
+                     font=self.f_tiny, anchor="w", justify="left").pack(fill="x")
+        note = tk.Label(box, text="라이엇 공식 API는 실시간 상대 보드를 제공하지 않아요. 닉네임 링크로 OP.GG·tactics.tools·lolchess의 최근 주력 덱을 확인하고, Riot Personal API Key가 승인되면 /api/riot/sync 자동 동기화도 붙일 수 있어요.",
+                        bg=BG, fg=DIM, font=self.f_tiny, anchor="w", justify="left")
+        note.pack(fill="x", pady=(2, 4))
+        self._wrap_pair(note, box, 16)
+
+    def _open_external(self, url):
+        if not url:
+            return False
+        try:
+            import webbrowser
+            webbrowser.open(url)
+            return True
+        except Exception:
+            return False
+
+    def _on_scout_riot_input(self, _e=None):
+        try:
+            w = getattr(self, "scout_riot_widget", None)
+            if w is None:
+                return
+            txt = w.get("1.0", "end") or ""
+            self._ensure_scout_state()
+            self.scout_riot_text = str(txt).strip()
+            self._scout_save()
+            self._render_scout_riot()
+        except Exception:
+            pass
+
+    def _scout_build_links(self):
+        self._on_scout_riot_input()
+        self._render_scout_riot()
+
+    def _scout_clear_riot(self):
+        self._ensure_scout_state()
+        self.scout_riot_text = ""
+        try:
+            w = getattr(self, "scout_riot_widget", None)
+            if w is not None:
+                w.delete("1.0", "end")
+        except Exception:
+            pass
+        self._scout_save()
+        self._render_scout_riot()
+
+    def _build_tab_scout(self):
+        tab = self.tab_scout
+        top = tk.Frame(tab, bg=BG)
+        top.pack(fill="x", padx=10, pady=(8, 2))
+        tk.Label(top, text="스카우팅", bg=BG, fg=TEXT, font=self.f_h2).pack(side="left")
+        self.scout_btn = FlatButton(top, "📸 스카우팅 캡처 (F9)", self.scout_capture_ocr,
+                                    bg=ACCENT, fg="#08111d", hover="#6ab3ff", padx=9, pady=3, font=self.f_small)
+        self.scout_btn.pack(side="right")
+        desc = tk.Label(tab, text="라이엇 공식 API는 실시간 상대 보드를 제공하지 않아요. ① F9(또는 버튼)로 상대 보드 화면을 OCR 캡처하거나, 상대 보드에서 본 기물을 눌러 상대 덱 Top 3 · 카운터/배치 · 내 덱과 겹침을 확인하세요. ② 로비 상대 Riot ID는 OP.GG·tactics.tools·lolchess 링크로 열 수 있어요.",
+                        bg=BG, fg=MUTED, font=self.f_small, justify="left", anchor="w")
+        desc.pack(fill="x", padx=10, pady=(2, 4))
+        self._wrap_pair(desc, tab, 22)
+        self.scout_status = tk.Label(tab, text="F9를 누르면 지금 화면(상대 보드·시너지)을 읽어 자동 분석합니다. (Windows 10/11 내장 OCR · 추가 설치 없음)",
+                                     bg=BG, fg=MUTED, font=self.f_small, anchor="w", justify="left")
+        self.scout_status.pack(fill="x", padx=12, pady=(0, 2))
+        self._wrap_pair(self.scout_status, tab, 24)
+
+        self.scout_scroll = ScrollFrame(tab, bg=BG)
+        self.scout_scroll.pack(fill="both", expand=True, padx=(10, 4), pady=(2, 0))
+        sm = self.scout_scroll.inner
+        self.scout_my_lbl = tk.Label(sm, text="", bg=CARD, fg=TEXT, font=self.f_small, anchor="w", justify="left", padx=8, pady=5)
+        self.scout_my_lbl.pack(fill="x", padx=(0, 6), pady=(4, 4))
+        self._wrap_pair(self.scout_my_lbl, sm, 20)
+
+        srow = tk.Frame(sm, bg=BG)
+        srow.pack(fill="x", padx=(0, 6), pady=(4, 2))
+        tk.Label(srow, text="1 · 상대 보드에서 본 기물 (탭=추가/해제 · 최대 %d명)" % SCOUT_MAX_UNITS,
+                 bg=BG, fg=TEXT, font=self.f_bold, anchor="w").pack(side="left")
+        FlatButton(srow, "비우기", self._scout_clear_units, bg=CARD, fg=MUTED, hover=CARD2,
+                   padx=8, pady=2, font=self.f_small).pack(side="right")
+        self.scout_sel_flow = FlowFrame(sm, bg=BG, hgap=5, vgap=5)
+        self.scout_sel_flow.pack(fill="x", padx=(0, 6), pady=(0, 4))
+        self.scout_search_var = tk.StringVar(master=self.root)
+        self.scout_search_entry = tk.Entry(sm, textvariable=self.scout_search_var, bg=CARD, fg=TEXT,
+                                           insertbackground=TEXT, relief="flat", highlightthickness=1,
+                                           highlightbackground=BORDER, highlightcolor=ACCENT, font=self.f_body)
+        self.scout_search_entry.pack(fill="x", padx=(0, 6), pady=(2, 4), ipady=4)
+        self.scout_search_var.trace_add("write", self._on_scout_query)
+        self.scout_pick_flow = FlowFrame(sm, bg=BG, hgap=4, vgap=4)
+        self.scout_pick_flow.pack(fill="x", padx=(0, 6), pady=(0, 4))
+        self.scout_box = tk.Frame(sm, bg=BG)
+        self.scout_box.pack(fill="x", padx=(0, 6), pady=(2, 6))
+
+        tk.Label(sm, text="2 · 로비 상대 닉네임 모스트 조회 (Riot ID 최대 7명 · 한 줄에 하나 또는 쉼표)",
+                 bg=BG, fg=TEXT, font=self.f_bold, anchor="w").pack(fill="x", padx=(0, 6), pady=(8, 2))
+        self.scout_riot_widget = tk.Text(sm, height=3, bg=CARD, fg=TEXT, insertbackground=TEXT, relief="flat",
+                                         highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT,
+                                         font=self.f_body, wrap="word")
+        self.scout_riot_widget.pack(fill="x", padx=(0, 6), pady=(2, 2))
+        self.scout_riot_widget.bind("<KeyRelease>", self._on_scout_riot_input)
+        rrow = tk.Frame(sm, bg=BG)
+        rrow.pack(fill="x", padx=(0, 6), pady=(0, 2))
+        FlatButton(rrow, "링크 만들기", self._scout_build_links, bg=CHIP_ON_BG, fg=CHIP_ON_FG,
+                   hover=CHIP_ON_HOVER, padx=8, pady=2, font=self.f_small).pack(side="left")
+        FlatButton(rrow, "입력 지우기", self._scout_clear_riot, bg=CARD, fg=MUTED, hover=CARD2,
+                   padx=8, pady=2, font=self.f_small).pack(side="left", padx=(4, 0))
+        self.scout_riot_box = tk.Frame(sm, bg=BG)
+        self.scout_riot_box.pack(fill="x", padx=(0, 6), pady=(2, 10))
+
+    def _set_scout_status(self, text, color=None):
+        lbl = getattr(self, "scout_status", None)
+        if lbl is not None:
+            try:
+                lbl.configure(text=text, fg=color or MUTED)
+            except Exception:
+                pass
+
+    def scout_capture_ocr(self):
+        """현재 화면을 OCR로 읽어 상대 덱을 추정한다 (Windows 전용 · 非Windows 안내 폴백)."""
+        if getattr(self, "_scout_busy", False):
+            return False
+        self._scout_busy = True
+        self._set_scout_status("화면 OCR 스캔 중... (Windows.Media.Ocr · PowerShell 브리지)", GOLD)
+        if sys.platform != "win32":
+            self._scout_busy = False
+            self._apply_scout_ocr({"ok": False, "text": "", "error": OCR_UNSUPPORTED_MSG % sys.platform})
+            return False
+
+        def work():
+            res = run_screen_ocr()
+            try:
+                self.root.after(0, lambda: self._finish_scout_ocr(res))
+            except Exception:
+                self._finish_scout_ocr(res)
+
+        try:
+            threading.Thread(target=work, daemon=True, name="scout-ocr").start()
+        except Exception as exc:
+            self._scout_busy = False
+            self._apply_scout_ocr({"ok": False, "text": "",
+                                   "error": "OCR 스레드 시작 실패 (%s)" % exc.__class__.__name__})
+            return False
+        return True
+
+    def _finish_scout_ocr(self, res):
+        self._scout_busy = False
+        return self._apply_scout_ocr(res)
+
+    def _apply_scout_ocr(self, res):
+        """OCR 결과를 상대 덱 추정으로 반영한다. 반환: scout_match 결과(또는 None)."""
+        self._ensure_scout_state()
+        res = res if isinstance(res, dict) else {"ok": False, "error": "OCR 결과 형식 오류"}
+        if not res.get("ok"):
+            err = str(res.get("error") or "OCR 실패")
+            self._set_scout_status("스카우팅 OCR 실패: " + err + " — 아래에서 기물을 직접 탭해도 분석됩니다.", BAD)
+            return None
+        text = str(res.get("text") or "").strip()
+        if not text:
+            self._set_scout_status("화면에서 글자를 찾지 못했어요. 상대 보드가 보이게 화면을 띄운 뒤 다시 눌러 주세요.", GOLD)
+            return None
+        det = scout_detect_text(text, self.data)
+        units, traits = det["units"], det["traits"]
+        if not units and not traits:
+            self._set_scout_status("OCR로 읽은 글자에서 기물·시너지 이름을 찾지 못했어요. (인식 %d자 · 아래에서 직접 탭)" % len(text), GOLD)
+            return None
+        self.scout_units = units[:SCOUT_MAX_UNITS]
+        self.scout_traits = traits[:8]
+        self._scout_save()
+        self._render_scout()
+        res_m = self.scout_last_result or {}
+        top = (res_m.get("matches") or [None])[0]
+        if top:
+            self._set_scout_status("상대 추정: %s (일치 %d%%) · 카운터: %s" % (top["name"], top["confidence"], top["counter"]), GOOD)
+        else:
+            self._set_scout_status("기물 %d · 시너지 %d 감지 — 50덱 메타에서 맞는 덱을 찾지 못했어요." % (len(units), len(traits)), GOLD)
+        return res_m
 
     def close(self):
         try:
@@ -6387,6 +7462,11 @@ class OverlayApp:
         try:
             if self.hotkey is not None:
                 self.hotkey.stop()
+        except Exception:
+            pass
+        try:
+            if getattr(self, "scout_hotkey", None) is not None:
+                self.scout_hotkey.stop()
         except Exception:
             pass
         try:
@@ -6468,6 +7548,39 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             starter_summary = "OK" if starter_ok else "FAIL ad=%s bru=%s dup=%s" % (ad_names, bru_names, dup_ok)
         except Exception as exc:
             starter_summary = "FAIL %r" % (exc,)
+        # v1.0.6 해금 경고 · 스카우팅 엔진 검증
+        unlock_ok = False
+        unlock_summary = "FAIL"
+        try:
+            u_sera = unlock_info("세라핀", data)
+            jax_comp = next((t for t in tiers if "잭스 리롤" in str(t.get("name", ""))), None)
+            yuumi_comp = next((t for t in tiers if "전쟁기계 유미" in str(t.get("name", ""))), None)
+            ua_j2 = unlock_alerts_for_comp(jax_comp, 2, data)
+            ua_j3 = unlock_alerts_for_comp(jax_comp, 3, data)
+            ua_y = unlock_alerts_for_comp(yuumi_comp, "auto", data)
+            names2 = {u["name"]: u for u in ua_j2["unlocks"]}
+            names_y = {u["name"]: u for u in ua_y["unlocks"]}
+            sera_j3 = next((u for u in ua_j3["unlocks"] if u["name"] == "세라핀"), {})
+            sm = scout_match(["잭스", "티버"], None, data, my_champs=["잭스"], my_deck_idx=5, limit=3)
+            top_m = sm["matches"][0] if sm["matches"] else None
+            ids = parse_riot_ids("Hide on bush#KR1\n상대2")
+            lk = riot_links(ids["entries"][0], "kr") if ids["entries"] else {}
+            unlock_ok = bool(
+                len(UNLOCK_INFO) == 38 and u_sera and u_sera["deadline"] == "2-7 전"
+                and "리롤 4회" in str(u_sera.get("alert", ""))
+                and names2.get("세라핀", {}).get("level") == "critical"
+                and names2.get("세라핀", {}).get("deadline") == "2-7 전"
+                and names2.get("티버", {}).get("level") == "warn"
+                and names_y.get("자크", {}).get("level") == "warn"
+                and names_y.get("탈리야", {}).get("deadline") == "5-1 전"
+                and sera_j3.get("overdue") is True
+                and bool(top_m) and "잭스" in top_m["name"] and bool(top_m["overlap_warning"])
+                and ids["count"] == 2 and ids["entries"][1]["tagLine"] == "KR1"
+                and str(lk.get("opgg", "")).startswith("https://op.gg/tft/summoners/kr/Hide%20on%20bush-KR1")
+            )
+            unlock_summary = "OK" if unlock_ok else "FAIL"
+        except Exception as exc:
+            unlock_summary = "FAIL %r" % (exc,)
         metric_count = sum(1 for t in tiers
                            if isinstance(t.get("avg"), (int, float))
                            and isinstance(t.get("top4"), (int, float))
@@ -6475,7 +7588,7 @@ def self_test(out_path="tft_overlay_selftest.txt"):
         metric_expected = sum(1 for t in tiers if isinstance(t.get("avg"), (int, float)))
         tg_count = sum(1 for t in tiers if t.get("tgUrl"))
         default_ok = bool(tiers) and all(str(t.get("defaultLevel", "")) in tier_level_keys(t) for t in tiers)
-        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s meta_metrics=%d/%d meta_default=%s tg_decks=%d slam_components=%d slam_items=%d augments=%d starter=%s" % (
+        summary = "OK path=%s champ_tips=%d meta_tiers=%d meta_tips=%d champions=%d tier_boards=%d tier_levels=%d/%s meta_metrics=%d/%d meta_default=%s tg_decks=%d slam_components=%d slam_items=%d augments=%d starter=%s unlock=%s" % (
             resource_path("tft_data.json"),
             len(data.get("CHAMP_TIPS", {})),
             len(tiers),
@@ -6492,6 +7605,7 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             len(slam_items),
             len(augments),
             starter_summary,
+            unlock_summary,
         )
         code = 0
         if not tiers or boards != len(tiers):
@@ -6516,6 +7630,9 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             code = 1
         elif not starter_ok:
             summary = "FAIL starter=%s" % starter_summary
+            code = 1
+        elif not unlock_ok:
+            summary = "FAIL unlock=%s" % unlock_summary
             code = 1
     except Exception as exc:
         summary = "FAIL %r" % (exc,)

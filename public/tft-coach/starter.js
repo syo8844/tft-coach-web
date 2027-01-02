@@ -695,10 +695,452 @@
     return "→ " + head;
   }
 
+  // ---------------------------------------------------------------- 해금 정보 (시즌 19 · 챔피언 도감 note 기반)
+  // stage = 이 스테이지 안에 해금을 마쳐야 하는 마감 스테이지 (5 = 5스테이지+)
+  // cond  = data.js 챔피언 note("해금: …") 원문 · deadline/alert = 운영 가이드
+  var UNLOCK_INFO = {
+    "세라핀": { stage: 2, deadline: "2-7 전", alert: "2-7 전 리롤 4회 필수! 놓치면 6렙 리롤 타이밍 붕괴" },
+    "나서스": { stage: 2, deadline: "2-5 전", alert: "2-5 전 클래식 챔피언에게 아이템 1개 장착! 놓치면 나서스 리롤 시작 불가" },
+    "코부코": { stage: 2, deadline: "2-7 전", alert: "2-7 전 아이템 1개 장착한 2성 직스! 초반 직스 2성 확보" },
+    "레나타 글라스크": { stage: 3, deadline: "3-2 전", alert: "3-2 전 클래식·안무가 기물에 아이템 장착! 늦으면 프론트맨 보드가 흔들림" },
+    "룰루": { stage: 3, deadline: "3-5 전", alert: "3-5 전 하이퍼팝 활성 상태로 스킬 10회! 하이퍼팝 보드 먼저 깔기" },
+    "사미라": { stage: 3, deadline: "3-5 전", alert: "3-5 전 클래식·무법자·재주꾼 기물에 아이템 2개! 놓치면 캐리 전환" },
+    "애니": { stage: 3, deadline: "3-5 전", alert: "3-5 전 애니 2성 + 템 1개! 티버 해금과 전쟁기계 앞라인 완성" },
+    "애쉬": { stage: 3, deadline: "3-5 전", alert: "3-5 전 비치 팝 챔피언에게 아이템 2개 장착! 놓치면 애쉬 리롤 불가" },
+    "트리스타나": { stage: 3, deadline: "3-5 전", alert: "3-5 전 하이퍼팝 활성 상태로 5킬! 트리스타나 2성으로 킬 적립" },
+    "티버": { stage: 3, deadline: "3-5 전", alert: "3-5 전 아이템 1개 장착한 2성 애니! 애니 2성 못 만들면 티버 합류 불가" },
+    "갈리오": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 경호대/전쟁기계/프론트맨 활성!" },
+    "신드라": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 비치 팝·안무가 별 레벨 합 달성!" },
+    "이블린": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 서로 다른 K/DA·무법자 3명 배치!" },
+    "베인": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 락·재주꾼 별 레벨 합 5!" },
+    "알룬": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 서로 다른 HEARTSTEEL·신동 4명 배치!" },
+    "알리스타": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 마법사/원딜에게 쇠사슬 조끼 장착!" },
+    "야스오": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 True Damage·학살자 별 레벨 합 6!" },
+    "자크": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 서로 다른 비치 팝/전쟁기계 5명 배치!" },
+    "징크스": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 Ionic Spark·스타 제조기 기물에 템 3개 장착!" },
+    "케일": { stage: 4, deadline: "3-5~4-2 전", alert: "7렙(3-5~4-2) 전 서로 다른 펜타킬·신속타격대 4명 배치!" },
+    "파이크": { stage: 4, deadline: "4-2 전", alert: "7렙에서 85G 이상 모은 채 전투 종료! 4-2 전 골드 비축 필수" },
+    "그웬": { stage: 5, deadline: "5-1 전", alert: "5-1 전 Ionic Spark 팬 250회 응원 누적! 응원 놓치면 그웬 합류 불가" },
+    "리 신": { stage: 5, deadline: "5-1 전", alert: "자야를 보드에 둔 채 플레이어 피해 40 누적! 5-1 전 리 신 해금 필요" },
+    "모데카이저": { stage: 5, deadline: "5-1 전", alert: "5-1 전 서로 다른 펜타킬 별 레벨 합 9! 펜타킬 3성·2성으로 달성" },
+    "블라디미르": { stage: 5, deadline: "5-1 전", alert: "8렙에서 전방 2열에 챔피언 1명만 배치! 5-1 전 해금 필요" },
+    "아칼리 (K/DA)": { stage: 5, deadline: "5-1 전", alert: "5-1 전 서로 다른 K/DA 별 레벨 합 12! (True Damage 미해금 상태)" },
+    "아칼리 (True Damage)": { stage: 5, deadline: "5-1 전", alert: "5-1 전 True Damage 블링 320 누적! (K/DA 미해금 상태)" },
+    "아펠리오스": { stage: 5, deadline: "5-1 전", alert: "5-1 전 2성 알룬 또는 요네 확보! 하트스틸 7 완성의 전제 조건" },
+    "잔나": { stage: 5, deadline: "5-1 전", alert: "자야를 보드에 두고 이자 25G 획득! 50G 이자 운영하며 5-1 전 달성" },
+    "탈리야": { stage: 5, deadline: "5-1 전", alert: "5-1 전 각 단계 챔피언이 비치 팝 칸에서 시작! 비치 팝 보드 유지 필수" },
+    "티모": { stage: 5, deadline: "5-1 전", alert: "5-1 전 하이퍼팝 열광 900개 수집! 하이퍼팝 보드로 누적 필요" },
+    "쓰레쉬": { stage: 5, deadline: "5-1 전", alert: "5-1 전 클래식 보드로 적 275초 매료 누적!" },
+    "오공": { stage: 5, deadline: "5-1 전", alert: "자야를 보드에 두고 아군 피해 25000 누적! 5-1 전 오공 해금" },
+    "내셔 남작": { stage: 5, deadline: "5-1 전", alert: "5-1 전 앙상블 5명 + 말자하 피해 60000 누적! 놓치면 7코 내셔 남작 합류 불가" },
+    "라칸": { stage: 5, deadline: "5-1 전", alert: "8렙 도달 후 4연승 또는 3연패로 라칸 해금! 놓치면 9렙 타이밍 지연" },
+    "소나": { stage: 5, deadline: "6-1 전 (10렙)", alert: "10렙 + 콜라보 챔피언 20회 영감! 9렙 이후 경험치 운영 필수" },
+    "스미치": { stage: 5, deadline: "5-1 전", alert: "9렙에서 비고유 특성 9개 이상 활성! 루시안·갈리오·크산테·에코로 9시너지" },
+    "말자하": { stage: 5, deadline: "5-1 전", alert: "악기 5개 수집 + 말자하 피해 60000! 5-1 전 내셔 남작 해금 필요" }
+  };
+  var UNLOCK_STAGE_CHIPS = [["auto", "자동"], ["2", "2스테이지"], ["3", "3스테이지"], ["4", "4스테이지"], ["5", "5스테이지+"]];
+
+  function normalizeUnlockStage(v) {
+    if (v == null || v === "" || v === "auto") return null;
+    var n = Math.floor(Number(v));
+    if (!(n >= 2)) return null;
+    return Math.min(5, n);
+  }
+  function unlockStageKey(v) { var n = normalizeUnlockStage(v); return n == null ? "auto" : String(n); }
+  function unlockList() { return Object.keys(UNLOCK_INFO); }
+  function unlockInfo(name) {
+    var meta = UNLOCK_INFO[name];
+    if (!meta) return null;
+    var c = ctx();
+    var ch = (c.byName && c.byName[name]) || {};
+    var note = String(ch.note || "").trim();
+    var cond = note.replace(/^해금\s*:\s*/, "").replace(/^해금\s+/, "");
+    if (!cond) cond = meta.cond || "";
+    return {
+      name: name, cost: Number(ch.cost) || 0, traits: ch.traits || "", cond: cond,
+      deadline: meta.deadline, stage: meta.stage, alert: meta.alert
+    };
+  }
+  // 경고 레벨: critical(지금 마감·이미 지남) / warn(다음 스테이지 마감) / info(여유)
+  function unlockLevel(stage, currentStage) {
+    var st = normalizeUnlockStage(currentStage);
+    if (st == null) return stage <= 2 ? "critical" : (stage <= 4 ? "warn" : "info");
+    if (st < stage) return (st + 1 === stage) ? "warn" : "info";
+    return "critical";
+  }
+  function unlockAlertLine(info, level, overdue, st) {
+    if (overdue) return "마감(" + info.deadline + ") 지남 — 이미 해금 놓침 · 덱 전환 고려";
+    if (st == null) {
+      if (level === "critical") return info.alert;
+      if (level === "warn") return "지금 준비 — " + info.deadline + " 마감";
+      return "";
+    }
+    if (level === "critical") return info.alert;
+    if (level === "warn") return "다음 스테이지 마감 — " + info.cond + " (" + info.deadline + ")";
+    return "";
+  }
+  // 덱(메타 comp 또는 recommend 덱)에 등장하는 해금 기물 · 연관 해금(keys)의 조건·데드라인·경고
+  function unlockAlertsForComp(comp, currentStage) {
+    var c = ctx();
+    var st = normalizeUnlockStage(currentStage);
+    var out = {
+      compIdx: null, compName: "", stage: st, auto: st == null, unlocks: [],
+      total: 0, criticalCount: 0, warnCount: 0, infoCount: 0, overdueCount: 0, summary: "", level: "info"
+    };
+    if (!comp) return out;
+    var raw = comp;
+    if (raw.idx != null && c.comps[raw.idx] && !raw.levels && !raw.keys) raw = c.comps[raw.idx];
+    out.compIdx = comp.idx != null ? comp.idx : (raw.idx != null ? raw.idx : (c.comps.indexOf(raw) >= 0 ? c.comps.indexOf(raw) : null));
+    out.compName = comp.name || raw.name || "";
+    var rel = {};
+    function add(name, relation) {
+      if (!name) return;
+      var n = BOARD_ALIAS[name] || name;
+      if (!UNLOCK_INFO[n]) return;
+      if (!rel[n] || relation === "board") rel[n] = relation;
+    }
+    (raw.board || []).forEach(function (u) { add(u.name, "board"); });
+    Object.keys(raw.levels || {}).forEach(function (k) { ((raw.levels[k] || {}).board || []).forEach(function (u) { add(u.name, "board"); }); });
+    (raw.keys || []).forEach(function (k) { if (UNLOCK_INFO[k] && !rel[k]) rel[k] = "related"; });
+    out.unlocks = Object.keys(rel).map(function (name) {
+      var info = unlockInfo(name);
+      if (!info) return null;
+      var level = unlockLevel(info.stage, st);
+      var overdue = (st != null && st > info.stage);
+      return {
+        name: name, cost: info.cost, cond: info.cond, deadline: info.deadline, stage: info.stage,
+        alert: info.alert, level: level, overdue: overdue, relation: rel[name],
+        line: unlockAlertLine(info, level, overdue, st)
+      };
+    }).filter(Boolean);
+    var ord = { critical: 0, warn: 1, info: 2 };
+    out.unlocks.sort(function (a, b) {
+      if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+      if (ord[a.level] !== ord[b.level]) return ord[a.level] - ord[b.level];
+      if (a.stage !== b.stage) return a.stage - b.stage;
+      if (a.relation !== b.relation) return a.relation === "board" ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    out.unlocks.forEach(function (u) {
+      if (u.overdue) out.overdueCount += 1;
+      else if (u.level === "critical") out.criticalCount += 1;
+      else if (u.level === "warn") out.warnCount += 1;
+      else out.infoCount += 1;
+    });
+    out.total = out.unlocks.length;
+    if (out.overdueCount || out.criticalCount) out.level = "critical";
+    else if (out.warnCount) out.level = "warn";
+    var crit = out.unlocks.filter(function (u) { return u.overdue || u.level === "critical"; });
+    var warn = out.unlocks.filter(function (u) { return !u.overdue && u.level === "warn"; });
+    if (out.overdueCount) out.summary = "🚨 해금 마감 " + out.overdueCount + "건 · " + crit.slice(0, 3).map(function (u) { return u.name + " " + u.deadline; }).join(" / ");
+    else if (out.criticalCount) out.summary = "⚠️ 해금 주의 " + out.criticalCount + "건 · " + crit.slice(0, 3).map(function (u) { return u.name + " " + u.deadline; }).join(" / ");
+    else if (out.warnCount) out.summary = "⚠️ 해금 준비 " + out.warnCount + "건 · " + warn.slice(0, 3).map(function (u) { return u.name + " " + u.deadline; }).join(" / ");
+    else if (out.total) out.summary = "해금 " + out.total + "기물 · " + out.unlocks.slice(0, 4).map(function (u) { return u.name + " " + u.deadline; }).join(" / ");
+    return out;
+  }
+  // 해금 경고 HTML (초반추천 덱 카드 + 메타 상세 공용)
+  function unlockBlockHtml(comp, currentStage, opts) {
+    var o = opts || {};
+    var ua = unlockAlertsForComp(comp, currentStage);
+    if (!ua.unlocks.length) return "";
+    var cls = o.className || "ul-block";
+    var head = o.head === false ? "" : '<div class="ul-head"><b>해금 조건 · 데드라인</b>'
+      + (ua.summary ? '<span class="ul-sum ' + ua.level + '">' + esc(ua.summary) + "</span>" : "")
+      + (ua.auto ? "" : '<span class="ul-stage">기준 ' + (ua.stage >= 5 ? "5스테이지+" : ua.stage + "스테이지") + "</span>")
+      + "</div>";
+    var rows = ua.unlocks.map(function (u) {
+      var badge = u.overdue ? "🚨" : (u.level === "critical" ? "⚠️" : (u.level === "warn" ? "▲" : "○"));
+      return '<div class="ul-row ' + u.level + (u.overdue ? " overdue" : "") + '" data-unlock="' + esc(u.name) + '">'
+        + '<div class="ul-line"><span class="ul-ico">' + badge + '</span><b class="ul-name">' + esc(u.name) + '</b>'
+        + '<span class="ul-dl">' + esc(u.deadline) + '</span>'
+        + (u.relation === "related" ? '<span class="ul-rel">연관</span>' : "")
+        + (o.showCost ? '<span class="ul-cost">' + esc(costText(u.cost)) + "</span>" : "")
+        + "</div>"
+        + '<div class="ul-cond">' + esc(u.cond) + "</div>"
+        + (u.line ? '<div class="ul-alert">' + esc(u.line) + "</div>" : "")
+        + "</div>";
+    }).join("");
+    return '<div class="' + esc(cls) + '" data-unlock-stage="' + (ua.auto ? "auto" : String(ua.stage)) + '"'
+      + (o.id ? ' id="' + esc(o.id) + '"' : "") + ">" + head + '<div class="ul-rows">' + rows + "</div></div>";
+  }
+
+  // ---------------------------------------------------------------- 스카우팅 (상대 덱 추정 · 겹침 경고 · 카운터/배치 · Riot ID 링크)
+  var SCOUT_CACHE = null;
+  var SCOUT_ROLE_RANK = { carry: 0, tank: 1, sub: 2, sup: 3 };
+  var SCOUT_COUNTERS = [
+    { trait: "경호대", min: 4, counter: "치감(모렐로노미콘)으로 회복 차단 + 집중 포커스로 앞라인 캐리(잭스·나서스) 먼저 끊기", pos: "탱커를 1열 중앙에 두고 원딜은 양 끝칸에 분산" },
+    { trait: "전쟁기계", min: 4, counter: "치감 + 방깎(최후의 속삭임)으로 전쟁기계 앞라인부터 녹이기", pos: "진형을 넓게 분산해 광역 스킬을 한 명에게만 맞히기" },
+    { trait: "펜타킬", min: 4, counter: "치감(모렐로노미콘)으로 아군 회복·리젠 차단 + 광역기로 뭉친 진영 노리기", pos: "딜러를 2열 안쪽에 두고 탱커를 앞에 세워 진입로 막기" },
+    { trait: "학살자", min: 4, counter: "암살자 진입 주의 — 캐리를 진영 안쪽에 숨기고 군중제어로 진입 끊기", pos: "캐리를 끝칸 대신 안쪽에 두고 탱커 2명을 1열에 배치" },
+    { trait: "Ionic Spark", min: 4, counter: "마법 광역 딜 — 마법 방어(드래곤 크로우)와 분산 배치로 버티기", pos: "진형을 2줄로 분산하고 캐리를 양 끝칸에 배치" },
+    { trait: "하이퍼팝", min: 4, counter: "하이퍼팝 리롤 — 초반에 압박해 3성 타이밍을 늦추고 치감으로 회복 차단", pos: "탱커를 1열에 깔고 상대 캐리 앞에 붙이기" },
+    { trait: "비치 팝", min: 4, counter: "비치 팝 광역 딜 — 진형을 넓게 분산하고 앞라인 탱커로 버티기", pos: "딜러를 끝칸에 분산해 광역 스킬 피격 인원 줄이기" },
+    { trait: "True Damage", min: 4, counter: "True Damage 진입 — 캐리를 안쪽에 숨기고 군중제어로 진입 끊기", pos: "탱커를 양옆에 세워 캐리로 가는 길 막기" },
+    { trait: "무법자", min: 4, counter: "무법자 측면 암살자 주의 — 끝칸에 캐리 숨기고 탱커로 중앙 방어", pos: "캐리를 중앙 안쪽에 두고 탱커를 양 끝칸에 배치" },
+    { trait: "고풍", min: 4, counter: "고풍 원거리 캐리(자야·리 신) — 측면 진입으로 먼저 끊기", pos: "탱커 1열 중앙 · 캐리는 4열 양 끝칸에 분산" },
+    { trait: "HEARTSTEEL", min: 5, counter: "하트스틸 탱커 벽 — 치감 + 방깎으로 앞라인부터 녹이고 아펠리오스 집중 포커스", pos: "탱커·암살자로 4열 아펠리오스를 먼저 노리기" },
+    { trait: "신동", min: 3, counter: "신동 스케일링 — 캐리(말자하·알룬)를 먼저 끊어 성장을 늦추기", pos: "측면 진입으로 4열 캐리 집중 공격" },
+    { trait: "재주꾼", min: 3, counter: "재주꾼 원거리 딜 — 측면 진입으로 캐리 먼저 끊기", pos: "탱커를 1열에 두고 캐리를 양 끝칸에 분산" },
+    { trait: "신속타격대", min: 3, counter: "신속타격대 공속 캐리 — 치감 + 군중제어로 공격 속도 늦추기", pos: "탱커를 상대 캐리 앞에 붙여 딜 시간 벌기" },
+    { trait: "클래식", min: 4, counter: "클래식 진 — 진의 사거리 밖에서 측면 진입으로 먼저 끊기", pos: "탱커를 1열 중앙에 두고 암살자로 4열 진을 노리기" },
+    { trait: "락", min: 3, counter: "락(베인·파이크) — 치감 + 집중 포커스로 캐리 먼저 끊기", pos: "탱커를 1열에 깔고 캐리를 진영 안쪽에 두기" },
+    { trait: "앙코르", min: 2, counter: "앙코르 캐리(루시안·이즈리얼) — 마법 방어와 치감으로 스킬 딜 버티기", pos: "진형을 분산해 광역 스킬을 한 명에게만 맞히기" },
+    { trait: "비전 마법사", min: 2, counter: "비전 마법사 광역 딜 — 마법 방어와 분산 배치로 버티기", pos: "진형을 넓게 분산해 광역 스킬 피격 인원 줄이기" },
+    { trait: "프론트맨", min: 2, counter: "프론트맨 탱커 라인 — 치감 + 방깎으로 앞라인부터 녹이기", pos: "탱커로 앞줄 받치고 원딜은 3~4열에 배치" },
+    { trait: "안무가", min: 2, counter: "안무가 지원형 — 캐리 먼저 끊으면 보드 화력이 급감", pos: "측면 진입으로 4열 캐리 집중 공격" },
+    { trait: "일류 비트", min: 2, counter: "일류 비트 캐리 — 치감 + 집중 포커스로 먼저 끊기", pos: "탱커를 1열에 두고 딜러를 분산" },
+    { trait: "스타 제조기", min: 2, counter: "스타 제조기 캐리 — 아이템 각을 끊고 집중 포커스", pos: "탱커를 1열에 두고 캐리를 양 끝칸에 분산" },
+    { trait: "매니저", min: 2, counter: "매니저 버프 — 버퍼를 먼저 끊으면 캐리 딜이 약해짐", pos: "4열 버퍼·캐리 쪽으로 측면 진입" }
+  ];
+
+  function scoutRows() {
+    var c = ctx();
+    if (SCOUT_CACHE && SCOUT_CACHE.src === c.comps && SCOUT_CACHE.byName === c.byName) return SCOUT_CACHE.rows;
+    var rows = [];
+    for (var i = 0; i < c.comps.length; i++) {
+      var comp = c.comps[i];
+      var units = {}, finalUnits = {};
+      var addB = function (b, isFinal) {
+        for (var k = 0; k < b.length; k++) {
+          var u = b[k], n = BOARD_ALIAS[u.name] || u.name, role = u.role || "sub";
+          if (!units[n] || (SCOUT_ROLE_RANK[role] != null && SCOUT_ROLE_RANK[role] < SCOUT_ROLE_RANK[units[n]])) units[n] = role;
+          if (isFinal) finalUnits[n] = units[n];
+        }
+      };
+      addB(comp.board || [], true);
+      Object.keys(comp.levels || {}).forEach(function (k) { addB((comp.levels[k] || {}).board || [], false); });
+      var traitCounts = {};
+      Object.keys(units).forEach(function (n) {
+        var ch = c.byName[n];
+        if (!ch) return;
+        splitTraits(ch.traits).forEach(function (t) {
+          if (c.uniqueTraits[t] || !c.traitMin[t]) return;
+          traitCounts[t] = (traitCounts[t] || 0) + 1;
+        });
+      });
+      var activeTraits = Object.keys(traitCounts).filter(function (t) { return traitCounts[t] >= (Number(c.traitMin[t]) || 2); });
+      var carries = Object.keys(finalUnits).filter(function (n) { return finalUnits[n] === "carry"; });
+      if (!carries.length) carries = Object.keys(units).filter(function (n) { return units[n] === "carry"; });
+      rows.push({
+        idx: i, name: comp.name || "", tier: comp.tier || "", style: comp.style || "", level: comp.defaultLevel || "",
+        avg: typeof comp.avg === "number" ? comp.avg : null,
+        units: units, finalUnits: finalUnits, traitCounts: traitCounts, activeTraits: activeTraits, carries: carries, comp: comp
+      });
+    }
+    SCOUT_CACHE = { src: c.comps, byName: c.byName, rows: rows };
+    return rows;
+  }
+  function scoutTopTrait(row) {
+    var best = null, bc = 0;
+    Object.keys(row.traitCounts).forEach(function (t) {
+      var n = row.traitCounts[t];
+      if (row.activeTraits.indexOf(t) >= 0 && (n > bc || (n === bc && best && t.localeCompare(best) < 0))) { best = t; bc = n; }
+    });
+    if (!best) Object.keys(row.traitCounts).forEach(function (t) { var n = row.traitCounts[t]; if (n > bc) { best = t; bc = n; } });
+    return best ? best + " " + bc : "";
+  }
+  function scoutCounterTip(row) {
+    var tc = row.traitCounts || {};
+    for (var i = 0; i < SCOUT_COUNTERS.length; i++) {
+      var r = SCOUT_COUNTERS[i];
+      if ((tc[r.trait] || 0) >= r.min) return { counter: r.counter, position: r.pos, rule: r.trait };
+    }
+    var carry = (row.carries && row.carries[0]) || "상대 캐리";
+    return { counter: carry + " 집중 포커스 — 치감·방깎 조합으로 앞라인부터 녹이기", position: "탱커 1열 중앙 · 캐리 3~4열 분산 배치", rule: "default" };
+  }
+  // OCR 텍스트에서 챔피언·시너지 이름 감지 (오버레이 화면 캡처 분석)
+  function scoutDetectText(text) {
+    var c = ctx();
+    var flat = String(text || "").toLowerCase().replace(/\s+/g, "");
+    var units = [], traits = [];
+    if (!flat) return { units: units, traits: traits };
+    var seen = {};
+    var baseMap = {};
+    c.champs.forEach(function (ch) {
+      var n = ch.name, base = n.replace(/\s*\(.*\)\s*$/, "");
+      if (base && base !== n) (baseMap[base] = baseMap[base] || []).push(n);
+    });
+    var champs = c.champs.map(function (ch) { return ch.name; }).sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < champs.length; i++) {
+      var n = champs[i], key = n.toLowerCase().replace(/\s+/g, "");
+      if (key && flat.indexOf(key) >= 0 && !seen[n]) { seen[n] = 1; units.push(n); }
+    }
+    Object.keys(baseMap).forEach(function (base) {
+      var bk = base.toLowerCase().replace(/\s+/g, "");
+      var any = baseMap[base].some(function (n) { return seen[n]; });
+      if (!any && bk && flat.indexOf(bk) >= 0) baseMap[base].forEach(function (n) { if (!seen[n]) { seen[n] = 1; units.push(n); } });
+    });
+    Object.keys(BOARD_ALIAS).forEach(function (a) {
+      var full = BOARD_ALIAS[a];
+      if (a.length < 2) return;
+      if (flat.indexOf(a.toLowerCase()) >= 0 && !seen[full]) { seen[full] = 1; units.push(full); }
+    });
+    var tseen = {};
+    Object.keys(c.traitMin || {}).forEach(function (t) {
+      if (c.uniqueTraits[t]) return;
+      var tk = t.toLowerCase().replace(/\s+/g, "");
+      if (tk && flat.indexOf(tk) >= 0 && !tseen[t]) { tseen[t] = 1; traits.push(t); }
+    });
+    return { units: units, traits: traits };
+  }
+  // 상대 기물/시너지 → 50덱 메타에서 상대 덱 Top N + 카운터/배치 팁 + 내 덱과 겹침 경고
+  function scoutMatch(input, opts) {
+    var o = opts || {};
+    var rows = scoutRows();
+    var units = [], traits = [], detectedText = "";
+    if (typeof input === "string") {
+      detectedText = input;
+      var det = scoutDetectText(input);
+      units = det.units; traits = det.traits;
+    } else if (Array.isArray(input)) {
+      units = input;
+    } else if (input && typeof input === "object") {
+      units = input.units || []; traits = input.traits || [];
+    }
+    var uSeen = {}, uList = [];
+    (units || []).forEach(function (n) {
+      if (!n) return;
+      var name = BOARD_ALIAS[String(n).trim()] || String(n).trim();
+      if (!uSeen[name]) { uSeen[name] = 1; uList.push(name); }
+    });
+    var tSeen = {}, tList = [];
+    (traits || []).forEach(function (t) {
+      t = String(t || "").trim();
+      if (t && !tSeen[t]) { tSeen[t] = 1; tList.push(t); }
+    });
+
+    var myChamps = [];
+    (o.myChamps || []).forEach(function (n) {
+      var name = BOARD_ALIAS[n] || n;
+      if (!myChamps.some(function (x) { return x.name === name; })) myChamps.push({ name: name });
+    });
+    var myRow = null;
+    if (o.myDeckIdx != null && rows[o.myDeckIdx]) myRow = rows[o.myDeckIdx];
+    else if (o.myDeckIdx == null && o.inferMyDeck && myChamps.length) {
+      var best = null, bestHit = 0;
+      rows.forEach(function (row) {
+        var hit = 0;
+        myChamps.forEach(function (m) {
+          if (row.units[m.name]) hit += 2;
+          if (row.name.indexOf(m.name) >= 0) hit += 1;
+        });
+        var tro = TIER_ORDER[row.tier] != null ? TIER_ORDER[row.tier] : 9;
+        var tbo = best && TIER_ORDER[best.tier] != null ? TIER_ORDER[best.tier] : 9;
+        if (hit > bestHit || (hit === bestHit && hit > 0 && best && tro < tbo)) { best = row; bestHit = hit; }
+      });
+      if (best) myRow = best;
+    }
+    var myDeckUnits = myRow ? myRow.units : {};
+    var myChampSet = {};
+    myChamps.forEach(function (m) { myChampSet[m.name] = 1; });
+
+    var hasUnits = uList.length > 0, hasTraits = tList.length > 0;
+    var matches = [];
+    rows.forEach(function (row) {
+      var uScore = 0, matchedUnits = [], missedUnits = [];
+      uList.forEach(function (n) {
+        var role = row.units[n];
+        if (!role) { missedUnits.push(n); return; }
+        var w = role === "carry" ? 3 : (role === "tank" ? 2.2 : 1.6);
+        if (!row.finalUnits[n]) w *= 0.75;
+        uScore += w;
+        matchedUnits.push({ name: n, role: role, final: !!row.finalUnits[n] });
+      });
+      var tScore = 0, matchedTraits = [];
+      tList.forEach(function (t) {
+        if (row.activeTraits.indexOf(t) >= 0) { tScore += 2.5; matchedTraits.push({ trait: t, active: true, count: row.traitCounts[t] || 0 }); }
+        else if ((row.traitCounts[t] || 0) > 0) { tScore += 1.2; matchedTraits.push({ trait: t, active: false, count: row.traitCounts[t] || 0 }); }
+      });
+      if (!matchedUnits.length && !matchedTraits.length) return;
+      var evU = uList.length <= 1 ? 0.6 : (uList.length === 2 ? 0.8 : 1.0);
+      var rawU = hasUnits ? (0.65 * Math.min(1, uScore / (3 * uList.length)) + 0.35 * (matchedUnits.length / uList.length)) * evU : 0;
+      var evT = tList.length <= 1 ? 0.5 : (tList.length === 2 ? 0.7 : (tList.length === 3 ? 0.85 : 1.0));
+      var rawT = hasTraits ? (0.65 * Math.min(1, tScore / (2.5 * tList.length)) + 0.35 * (matchedTraits.length / tList.length)) * evT : 0;
+      var conf = (hasUnits && hasTraits) ? (0.75 * rawU + 0.25 * rawT) : (hasUnits ? rawU : rawT);
+      var overlap = [];
+      matchedUnits.forEach(function (m) {
+        var mineChamp = !!myChampSet[m.name];
+        var mineDeck = !!myDeckUnits[m.name];
+        if (mineChamp || mineDeck) overlap.push({ name: m.name, role: m.role, mineChamp: mineChamp, mineDeck: mineDeck });
+      });
+      var ct = scoutCounterTip(row);
+      var nameBonus = 0;
+      uList.forEach(function (n) {
+        var base = n.replace(/\s*\(.*\)\s*$/, "");
+        if (row.name.indexOf(n) >= 0 || (base && row.name.indexOf(base) >= 0)) nameBonus += 1.5;
+      });
+      matches.push({
+        idx: row.idx, name: row.name, tier: row.tier, tierLabel: TIER_LABEL[row.tier] || row.tier,
+        style: row.style, level: row.level, avg: row.avg,
+        score: Math.round((uScore + tScore + nameBonus) * 100) / 100,
+        confidence: Math.round(conf * 100),
+        matchedUnits: matchedUnits, missedUnits: missedUnits, matchedTraits: matchedTraits,
+        carries: row.carries.slice(0, 3), topTrait: scoutTopTrait(row),
+        overlap: overlap, overlapWarning: overlap.length > 0,
+        overlapNames: overlap.map(function (x) { return x.name; }),
+        counter: ct.counter, position: ct.position, rule: ct.rule,
+        tip: "카운터: " + ct.counter + " · 배치: " + ct.position
+      });
+    });
+    matches.sort(function (a, b) {
+      if (b.confidence !== a.confidence) return b.confidence - a.confidence;
+      if (b.score !== a.score) return b.score - a.score;
+      var ta = TIER_ORDER[a.tier] != null ? TIER_ORDER[a.tier] : 9, tb = TIER_ORDER[b.tier] != null ? TIER_ORDER[b.tier] : 9;
+      if (ta !== tb) return ta - tb;
+      var aa = a.avg == null ? 9 : a.avg, ba = b.avg == null ? 9 : b.avg;
+      return aa - ba;
+    });
+    var limit = o.limit || 3;
+    var top = matches.slice(0, limit);
+    return {
+      detected: { units: uList, traits: tList }, text: detectedText,
+      myDeck: myRow ? { idx: myRow.idx, name: myRow.name, tier: myRow.tier, units: Object.keys(myRow.finalUnits) } : null,
+      myChamps: myChamps.map(function (m) { return m.name; }),
+      matches: top, total: matches.length,
+      overlapWarning: top.some(function (m) { return m.overlapWarning; })
+    };
+  }
+  // Riot ID("닉네임#KR1") 목록 파싱 — 줄바꿈·쉼표·세미콜론 구분 · #태그 없으면 KR1 자동 · 최대 7명
+  function parseRiotIds(text) {
+    var raw = String(text || "").replace(/＃/g, "#").split(/[\n,;]+/);
+    var entries = [], seen = {}, extra = 0;
+    raw.forEach(function (part) {
+      var s = String(part).trim();
+      if (!s) return;
+      var idx = s.lastIndexOf("#");
+      var name = "", tag = "", assumed = false;
+      if (idx > 0) { name = s.slice(0, idx).trim(); tag = s.slice(idx + 1).trim(); }
+      else { name = s; assumed = true; }
+      if (!name) return;
+      if (name.length > 16) name = name.slice(0, 16);
+      tag = tag.replace(/[^0-9A-Za-z]/g, "").toUpperCase().slice(0, 5);
+      if (!tag) { tag = "KR1"; assumed = true; }
+      var key = (name + "#" + tag).toLowerCase();
+      if (seen[key]) return;
+      seen[key] = 1;
+      if (entries.length >= 7) { extra += 1; return; }
+      entries.push({ gameName: name, tagLine: tag, riotId: name + "#" + tag, assumedTag: assumed });
+    });
+    return { entries: entries, count: entries.length, extra: extra };
+  }
+  // 상대 프로필 1탭 링크 (OP.GG TFT · tactics.tools · lolchess) — 전부 공개 페이지
+  function riotLinks(entry, region) {
+    var en = typeof entry === "string" ? (parseRiotIds(entry).entries[0] || null) : entry;
+    if (!en || !en.gameName) return null;
+    var reg = String(region || "kr").toLowerCase().replace(/[^a-z0-9]/g, "") || "kr";
+    if (reg.length < 2 || reg.length > 4) reg = "kr";
+    var g = encodeURIComponent(en.gameName), t = encodeURIComponent(en.tagLine);
+    return {
+      opgg: "https://op.gg/tft/summoners/" + reg + "/" + g + "-" + t,
+      tactics: "https://tactics.tools/player/" + reg + "/" + g + "/" + t,
+      lolchess: "https://lolchess.gg/profile/" + reg + "/" + g + "-" + t
+    };
+  }
+
   // ---------------------------------------------------------------- UI
-  var LS_KEYS = { champs: "tft_starter_champs", comps: "tft_starter_comps", items: "tft_starter_items" };
+  var LS_KEYS = { champs: "tft_starter_champs", comps: "tft_starter_comps", items: "tft_starter_items", stage: "tft_starter_stage" };
   var DEFAULT_PRESET = [{ name: "루시안", star: 2, qty: 1 }, { name: "잭스", star: 1, qty: 1 }];
-  var ui = { selected: null, comps: null, picked: null, query: "", cost: "all", showAllItems: false, bound: false };
+  var ui = { selected: null, comps: null, picked: null, query: "", cost: "all", showAllItems: false, stage: "auto", bound: false };
 
   function lsGet(k) {
     try { return localStorage.getItem(k); } catch (e) { return null; }
@@ -730,11 +1172,13 @@
     ui.query = "";
     ui.cost = "all";
     ui.showAllItems = false;
+    ui.stage = unlockStageKey(lsGet(LS_KEYS.stage) || "auto");
   }
   function saveUi() {
     lsSet(LS_KEYS.champs, JSON.stringify(ui.selected || []));
     lsSet(LS_KEYS.comps, JSON.stringify(ui.comps || {}));
     lsSet(LS_KEYS.items, JSON.stringify(ui.picked || {}));
+    lsSet(LS_KEYS.stage, unlockStageKey(ui.stage));
   }
   function resetStarter() {
     ui.selected = normalizeSelected(DEFAULT_PRESET);
@@ -925,7 +1369,58 @@
         + ".st-tip{margin-top:6px;font-size:12px;font-weight:700;line-height:1.45;color:var(--text);background:var(--card);border-radius:10px;padding:6px 8px}"
         + ".st-note{font-size:11px;line-height:1.5;color:var(--faint);margin-top:9px}"
         + ".st-hint{font-size:12.5px;color:var(--quiet);margin:2px 0}"
-        + ".st-scrollhint{font-size:11.5px;color:var(--quiet);margin-top:6px}";
+        + ".st-scrollhint{font-size:11.5px;color:var(--quiet);margin-top:6px}"
+        // v1.0.6 해금 경고 · 스테이지 칩
+        + ".st-stagebar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:0 0 8px}"
+        + ".st-stagebar .st-lbl{font-size:11px;font-weight:800;color:var(--quiet)}"
+        + ".st-stagechip{appearance:none;border:0;border-radius:999px;background:var(--fill);color:var(--text);font:inherit;font-size:11.5px;font-weight:700;min-height:34px;padding:0 10px;cursor:pointer;white-space:nowrap}"
+        + ".st-stagechip.on{background:#2563EB;color:#fff}"
+        + ".st-stagechip:active{transform:scale(.97)}"
+        + ".ul-block{margin-top:7px;border-radius:11px;background:rgba(127,127,127,.12);padding:8px 9px;min-width:0}"
+        + ".ul-head{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:11.5px;margin-bottom:4px}"
+        + ".ul-head b{font-weight:800}"
+        + ".ul-sum{font-weight:800;border-radius:999px;padding:1px 7px;background:rgba(127,127,127,.16);color:var(--quiet);font-size:10.5px;overflow-wrap:anywhere}"
+        + ".ul-sum.critical{background:rgba(220,38,38,.18);color:#f87171}"
+        + ".ul-sum.warn{background:var(--warn-bg);color:var(--warn)}"
+        + ".ul-stage{font-size:10.5px;font-weight:700;color:var(--quiet);margin-left:auto}"
+        + ".ul-rows{display:flex;flex-direction:column;gap:4px}"
+        + ".ul-row{border-radius:9px;background:var(--card);padding:5px 7px;font-size:11.5px;line-height:1.4;min-width:0}"
+        + ".ul-row.critical{box-shadow:inset 3px 0 0 #DC2626}"
+        + ".ul-row.warn{box-shadow:inset 3px 0 0 #D97706}"
+        + ".ul-row.overdue{opacity:.94;box-shadow:inset 3px 0 0 #7F1D1D}"
+        + ".ul-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px}"
+        + ".ul-ico{flex:none}"
+        + ".ul-name{font-weight:800;overflow-wrap:anywhere}"
+        + ".ul-dl{flex:none;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 6px;background:rgba(37,99,235,.16);color:#3B82F6}"
+        + ".ul-row.critical .ul-dl,.ul-row.overdue .ul-dl{background:rgba(220,38,38,.2);color:#DC2626}"
+        + ".ul-row.warn .ul-dl{background:var(--warn-bg);color:var(--warn)}"
+        + ".ul-rel,.ul-cost{font-size:10px;font-weight:800;color:var(--quiet);border-radius:999px;padding:1px 6px;background:rgba(127,127,127,.16)}"
+        + ".ul-cond{color:var(--quiet);margin-top:1px;overflow-wrap:anywhere}"
+        + ".ul-alert{font-weight:700;color:var(--text);margin-top:2px;overflow-wrap:anywhere}"
+        + ".ul-row.critical .ul-alert,.ul-row.overdue .ul-alert{color:#DC2626}"
+        + ".ul-row.warn .ul-alert{color:var(--warn)}"
+        + "@media(prefers-color-scheme:dark){.ul-row.critical .ul-alert,.ul-row.overdue .ul-alert{color:#FCA5A5}.ul-dl{color:#93C5FD}.ul-row.critical .ul-dl,.ul-row.overdue .ul-dl{color:#FCA5A5}.ul-sum.critical{color:#FCA5A5}}"
+        // v1.0.6 스카우팅
+        + ".sc-root{}"
+        + ".sc-intro .st-note{font-size:11.5px;line-height:1.5;color:var(--quiet)}"
+        + ".sc-my{margin-top:7px;font-size:12px;font-weight:700;background:var(--fill);border-radius:10px;padding:6px 8px;overflow-wrap:anywhere}"
+        + ".sc-traits{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;align-items:center}"
+        + ".sc-tchip{appearance:none;border:0;border-radius:999px;background:var(--warn-bg);color:var(--warn);font:inherit;font-size:11.5px;font-weight:800;min-height:34px;padding:0 10px;cursor:pointer}"
+        + ".sc-results{display:flex;flex-direction:column;gap:7px;margin-top:10px}"
+        + ".sc-detect{font-size:11.5px;font-weight:700;color:var(--quiet);overflow-wrap:anywhere}"
+        + ".sc-match{border-radius:13px;background:var(--fill);padding:10px 10px 9px;min-width:0;box-shadow:inset 3px 0 0 #2563EB}"
+        + ".sc-match.overlap{box-shadow:inset 3px 0 0 #D97706}"
+        + ".sc-row{font-size:12px;line-height:1.5;margin-top:2px;overflow-wrap:anywhere}"
+        + ".sc-overlap{margin-top:5px;font-size:12px;font-weight:800;line-height:1.45;border-radius:9px;padding:5px 8px;background:var(--warn-bg);color:var(--warn);overflow-wrap:anywhere}"
+        + ".sc-textarea{width:100%;min-height:76px;border:0;border-radius:11px;background:var(--fill);color:var(--text);font:inherit;font-size:13px;line-height:1.45;padding:9px 10px;resize:vertical;box-sizing:border-box}"
+        + ".sc-riotlist{display:flex;flex-direction:column;gap:6px;margin-top:8px}"
+        + ".sc-riot{border-radius:11px;background:var(--fill);padding:7px 9px;min-width:0}"
+        + ".sc-riot-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12.5px;min-width:0;overflow-wrap:anywhere}"
+        + ".sc-riot-name b{font-weight:800}"
+        + ".sc-riot-name em{font-style:normal;font-size:10px;font-weight:800;color:var(--quiet);background:rgba(127,127,127,.16);border-radius:999px;padding:1px 6px}"
+        + ".sc-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}"
+        + ".sc-link{display:inline-flex;align-items:center;min-height:36px;padding:0 11px;border-radius:999px;background:var(--card);color:var(--text);font-size:12px;font-weight:800;text-decoration:none}"
+        + ".sc-link:active{transform:scale(.97)}";
       var el = document.createElement("style");
       el.id = STYLE_ID;
       el.textContent = css;
@@ -1130,6 +1625,7 @@
       + '<div class="st-deck-row"><span class="st-k">시너지</span>' + synTxt + "</div>"
       + '<div class="st-deck-row"><span class="st-k">템</span>' + itemTxt + "</div>"
       + '<div class="st-tip">' + esc(d.tip || buildTip(d, res_selected)) + "</div>"
+      + unlockBlockHtml(d.idx != null ? c.comps[d.idx] : d, ui.stage, { className: "ul-block st-unlock", showCost: true })
       + "</article>";
   }
 
@@ -1182,7 +1678,13 @@
       + '<div style="margin-top:8px">' + slamsHtml(res) + "</div></section>"
       // 5) 추천 덱
       + '<section class="st-card" id="stCardDecks">'
-      + '<h2 class="st-title">5 · 추천 최종 덱 Top ' + res.decks.length + ' <span class="st-sub">' + res.deckCount + "덱 메타에서 기물·시너지·템 궁합 점수순</span></h2>"
+      + '<div class="st-head"><h2 class="st-title">5 · 추천 최종 덱 Top ' + res.decks.length + ' <span class="st-sub">' + res.deckCount + "덱 메타에서 기물·시너지·템 궁합 점수순</span></h2></div>"
+      + '<div class="st-stagebar" id="starterStageBar"><span class="st-lbl">해금 경고 기준</span>'
+      + UNLOCK_STAGE_CHIPS.map(function (sc) {
+          var on = unlockStageKey(ui.stage) === sc[0];
+          return '<button type="button" class="st-stagechip' + (on ? " on" : "") + '" data-act="stage" data-stage="' + sc[0] + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(sc[1]) + "</button>";
+        }).join("")
+      + "</div>"
       + '<div class="st-comps" style="margin-top:8px">' + res.decks.map(function (d, i) { return deckHtml(d, i + 1); }).join("") + "</div>"
       + '<div class="st-note">점수 = 기물 일치(캐리 12 · 탱커 8 · 서브 6, 2★ ×1.2 · 3★ ×1.4) + 덱에서 실제 켜지는 공유 시너지 8(선택 2명↑ +2) + 리롤 중복 가산(페어: 캐리 +2.5·장당 +0.5 최대 +4.0 · 탱커 +1.5·+0.3 최대 +2.4 · 서브·서포터 +0.8·+0.2 최대 +1.4, 리롤 성급: 캐리 2★ +1.2·3★ +2.4) + 템 궁합(캐리 BiS 20 · 제작 가능 17 · 재료 절반 3.5 · 중복 장: 요구 장수까지 ×0.8, 남는 장 ×0.3) + 티어·평균등수 보정. 궁합 % = 기물 30 · 시너지 30 · 템 40 가중(템 미선택 시 50/50) · 중복 기물은 시너지에 중복 반영되지 않습니다.</div>'
       + "</section>"
@@ -1213,6 +1715,7 @@
     else if (act === "item-add") addItem(name);
     else if (act === "item-sub") subItem(name);
     else if (act === "cost") { ensureUi(); ui.cost = el.getAttribute("data-cost") || "all"; renderStarterTab(); }
+    else if (act === "stage") { ensureUi(); ui.stage = unlockStageKey(el.getAttribute("data-stage")); saveUi(); renderStarterTab(); }
     else if (act === "toggle-all-items") { ensureUi(); ui.showAllItems = !ui.showAllItems; renderStarterTab(); }
     else if (act === "preset") applyPreset();
     else if (act === "reset") resetStarter();
@@ -1233,6 +1736,244 @@
     if (root && root.addEventListener) root.addEventListener("compositionend", onRootInput);
   }
 
+  // ---- 스카우팅 탭 UI (웹 · 미니앱 공용 · #scoutRoot)
+  var LS_SCOUT = { units: "tft_scout_units", traits: "tft_scout_traits", riot: "tft_scout_riotids" };
+  var scoutUi = { units: null, traits: null, query: "", riotText: "", bound: false };
+  var SCOUT_MAX_UNITS = 5;
+
+  function ensureScoutUi() {
+    if (scoutUi.units) return;
+    var c = ctx();
+    var u = null, t = null;
+    try { u = JSON.parse(lsGet(LS_SCOUT.units) || "null"); } catch (e) { u = null; }
+    try { t = JSON.parse(lsGet(LS_SCOUT.traits) || "null"); } catch (e) { t = null; }
+    scoutUi.riotText = lsGet(LS_SCOUT.riot) || "";
+    scoutUi.units = (Array.isArray(u) ? u : []).map(function (n) { return BOARD_ALIAS[n] || n; })
+      .filter(function (n, i, arr) { return c.byName[n] && arr.indexOf(n) === i; }).slice(0, SCOUT_MAX_UNITS);
+    scoutUi.traits = (Array.isArray(t) ? t : []).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; }).slice(0, 8);
+    scoutUi.query = "";
+  }
+  function saveScoutUi() {
+    lsSet(LS_SCOUT.units, JSON.stringify(scoutUi.units || []));
+    lsSet(LS_SCOUT.traits, JSON.stringify(scoutUi.traits || []));
+    lsSet(LS_SCOUT.riot, scoutUi.riotText || "");
+  }
+  function scoutAddUnit(name) {
+    ensureScoutUi();
+    var n = BOARD_ALIAS[name] || name;
+    if (!ctx().byName[n]) return;
+    if (scoutUi.units.indexOf(n) >= 0) scoutUi.units = scoutUi.units.filter(function (x) { return x !== n; });
+    else if (scoutUi.units.length < SCOUT_MAX_UNITS) scoutUi.units.push(n);
+    saveScoutUi();
+    renderScoutTab();
+  }
+  function scoutRemoveUnit(name) {
+    ensureScoutUi();
+    var n = BOARD_ALIAS[name] || name;
+    scoutUi.units = scoutUi.units.filter(function (x) { return x !== n; });
+    saveScoutUi();
+    renderScoutTab();
+  }
+  function scoutClear() {
+    ensureScoutUi();
+    scoutUi.units = []; scoutUi.traits = [];
+    saveScoutUi();
+    renderScoutTab();
+  }
+  function scoutRemoveTrait(trait) {
+    ensureScoutUi();
+    scoutUi.traits = scoutUi.traits.filter(function (x) { return x !== trait; });
+    saveScoutUi();
+    renderScoutTab();
+  }
+  function scoutSetUnits(units, traits) {
+    ensureScoutUi();
+    var c = ctx();
+    scoutUi.units = (units || []).map(function (n) { return BOARD_ALIAS[n] || n; })
+      .filter(function (n, i, arr) { return c.byName[n] && arr.indexOf(n) === i; }).slice(0, SCOUT_MAX_UNITS);
+    if (traits !== undefined) scoutUi.traits = (traits || []).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; }).slice(0, 8);
+    saveScoutUi();
+    renderScoutTab();
+  }
+  function scoutSetRiotText(text) {
+    ensureScoutUi();
+    scoutUi.riotText = String(text == null ? "" : text);
+    saveScoutUi();
+    renderScoutTab();
+  }
+  function scoutMyContext() {
+    ensureUi();
+    var myChamps = (ui.selected || []).map(function (s) { return s.name; });
+    var rec = recommend(ui.selected, ui.comps, ui.picked, 1);
+    var myDeck = rec.decks[0] || null;
+    return { myChamps: myChamps, myDeck: myDeck, myDeckIdx: myDeck ? myDeck.idx : null };
+  }
+  function scoutPickerHtml() {
+    var list = filteredChampions(scoutUi.query, "all");
+    if (!list.length) return '<div class="st-hint">검색 결과가 없어요. (한글 · 초성 · 영타 fn)</div>';
+    var sel = {};
+    scoutUi.units.forEach(function (n) { sel[n] = 1; });
+    return list.map(function (ch) {
+      var on = !!sel[ch.name];
+      return '<button type="button" class="st-champ' + (on ? " on" : "") + '" data-act="scout-add" data-name="' + esc(ch.name) + '" aria-pressed="' + (on ? "true" : "false") + '">'
+        + '<span class="st-champ-name">' + esc(ch.name) + "</span>"
+        + '<span class="st-champ-cost">' + esc(costText(Number(ch.cost) || 0)) + "</span></button>";
+    }).join("");
+  }
+  function scoutChipsHtml() {
+    var c = ctx();
+    if (!scoutUi.units.length) return '<span class="st-empty">상대 보드에서 본 기물을 아래에서 1~3명 탭하세요. (최대 ' + SCOUT_MAX_UNITS + "명 · 다시 탭하면 빠짐)</span>";
+    return scoutUi.units.map(function (n) {
+      var ch = c.byName[n] || {};
+      var un = ch.note && String(ch.note).indexOf("해금") >= 0;
+      return '<span class="st-selchip" data-name="' + esc(n) + '">'
+        + '<button type="button" class="st-sel-name" data-act="scout-remove" data-name="' + esc(n) + '" title="탭해서 빼기">' + esc(n) + ' <b>' + esc(costText(Number(ch.cost) || 0)) + (un ? " · 해금" : "") + "</b></button>"
+        + '<button type="button" class="st-x" data-act="scout-remove" data-name="' + esc(n) + '" aria-label="' + esc(n) + ' 빼기">×</button>'
+        + "</span>";
+    }).join("");
+  }
+  function scoutResultsHtml(res) {
+    if (!res.detected.units.length && !res.detected.traits.length) {
+      return '<div class="st-hint">상대 기물을 1~3명 탭하면 50덱 메타에서 상대 덱 Top 3 · 카운터/배치 팁 · 내 덱과 겹침 경고를 바로 보여 드려요.</div>';
+    }
+    if (!res.matches.length) {
+      return '<div class="st-hint">선택한 기물로는 50덱 메타에서 맞는 덱을 찾지 못했어요. 상대 보드의 다른 기물을 1~2명 더 탭해 보세요.</div>';
+    }
+    var detectTxt = "감지: " + res.detected.units.map(esc).join(" · ")
+      + (res.detected.traits.length ? ' <span class="sc-trait">· 시너지 ' + res.detected.traits.map(esc).join(" · ") + "</span>" : "");
+    var html = '<div class="sc-detect">' + detectTxt + "</div>";
+    html += res.matches.map(function (m, i) {
+      var hits = m.matchedUnits.map(function (u) { return esc(u.name) + "(" + esc(ROLE_KO[u.role] || u.role) + ")"; }).join(" · ");
+      var traits = m.matchedTraits.length ? '<div class="sc-row"><span class="st-k">시너지</span>' + m.matchedTraits.map(function (t) { return esc(t.trait) + (t.active ? " 활성" : " " + t.count); }).join(" · ") + "</div>" : "";
+      var missing = m.missedUnits.length ? '<div class="sc-row"><span class="st-k">불일치</span>' + m.missedUnits.map(esc).join(" · ") + "</div>" : "";
+      var ov = m.overlapWarning ? '<div class="sc-overlap">⚠️ 내 덱과 겹침! ' + m.overlap.map(function (x) {
+        return esc(x.name) + (x.mineChamp && x.mineDeck ? "(보유·내 덱)" : (x.mineChamp ? "(보유 기물)" : "(내 덱)"));
+      }).join(" · ") + "</div>" : "";
+      var metaBits = [];
+      if (m.style) metaBits.push(m.style);
+      if (m.level) metaBits.push(m.level + "렙");
+      if (m.topTrait) metaBits.push(m.topTrait);
+      if (m.carries.length) metaBits.push("캐리 " + m.carries.join("·"));
+      return '<article class="sc-match' + (m.overlapWarning ? " overlap" : "") + '" data-scout-idx="' + m.idx + '">'
+        + '<div class="st-deck-head"><span class="st-rank">' + (i + 1) + "</span>" + tierBadge(m.tier) + '<b class="st-deck-name">' + esc(m.name) + '</b><span class="st-match">일치 ' + m.confidence + "%</span></div>"
+        + '<div class="st-deck-meta">' + esc(metaBits.join(" · ")) + "</div>"
+        + '<div class="sc-row"><span class="st-k">일치 기물</span>' + hits + "</div>"
+        + traits + missing + ov
+        + '<div class="st-tip">' + esc(m.tip) + "</div>"
+        + "</article>";
+    }).join("");
+    return html;
+  }
+  function scoutRiotHtml() {
+    var parsed = parseRiotIds(scoutUi.riotText);
+    var entries = parsed.entries;
+    if (!String(scoutUi.riotText || "").trim()) {
+      return '<div class="st-hint">로비에서 본 상대 Riot ID(닉네임#KR1)를 한 줄에 하나씩 또는 쉼표로 최대 7명 입력하세요. #태그가 없으면 KR1로 붙여 드려요.</div>';
+    }
+    if (!entries.length) {
+      return '<div class="st-hint">Riot ID 형식이 아니에요. 예: Hide on bush#KR1</div>';
+    }
+    var out = entries.map(function (en) {
+      var lk = riotLinks(en, "kr");
+      return '<div class="sc-riot" data-riot="' + esc(en.riotId) + '"><div class="sc-riot-name"><b>' + esc(en.gameName) + '</b><span>#' + esc(en.tagLine) + "</span>" + (en.assumedTag ? '<em>#KR1 자동</em>' : "") + "</div>"
+        + '<div class="sc-links">'
+        + '<a class="sc-link" href="' + esc(lk.opgg) + '" target="_blank" rel="noopener noreferrer">OP.GG</a>'
+        + '<a class="sc-link" href="' + esc(lk.tactics) + '" target="_blank" rel="noopener noreferrer">tactics.tools</a>'
+        + '<a class="sc-link" href="' + esc(lk.lolchess) + '" target="_blank" rel="noopener noreferrer">lolchess</a>'
+        + "</div></div>";
+    }).join("");
+    if (parsed.extra > 0) out += '<div class="st-hint">최대 7명까지만 표시했어요 (' + parsed.extra + "명 생략).</div>";
+    out += '<div class="st-note">라이엇 공식 API는 실시간 상대 보드를 제공하지 않아요. 닉네임 링크로 OP.GG·tactics.tools·lolchess의 최근 주력 덱을 1탭으로 확인하고, Riot Personal API Key가 승인되면 <b>/api/riot/sync</b> 자동 동기화도 붙일 수 있어요.</div>';
+    return out;
+  }
+  function renderScoutTab() {
+    var root = document.getElementById("scoutRoot");
+    if (!root) return;
+    ensureStyle();
+    ensureScoutUi();
+    var my = scoutMyContext();
+    var res = scoutMatch({ units: scoutUi.units, traits: scoutUi.traits }, { myChamps: my.myChamps, myDeckIdx: my.myDeckIdx, limit: 3 });
+    var myTxt = my.myDeck
+      ? '<b>' + esc(my.myDeck.name) + "</b> · 보유 기물 " + (my.myChamps.length ? my.myChamps.map(esc).join(" · ") : "없음")
+      : "초반추천에서 기물을 고르면 내 덱과 겹침을 자동 비교합니다";
+    var html = '<div class="st-root sc-root">'
+      + '<section class="st-card sc-intro" id="scCardIntro">'
+      + '<div class="st-head"><h2 class="st-title">스카우팅 <span class="st-sub">상대 덱 추정 · 겹침 경고 · 카운터/배치</span></h2></div>'
+      + '<div class="st-note" style="margin-top:0">라이엇 공식 API는 <b>실시간 상대 보드</b>를 제공하지 않아요. 대신 ① 상대 보드에서 본 기물을 탭해 50덱 메타에서 상대 덱·카운터·내 덱과의 겹침을 바로 확인하고, ② 로비 상대 Riot ID로 OP.GG·tactics.tools·lolchess 최근 주력 덱을 1탭으로 열어요. (Windows 오버레이는 <b>F9</b> 화면 캡처 OCR 분석)</div>'
+      + '<div class="sc-my" id="scoutMyDeck">내 덱 기준: ' + myTxt + "</div>"
+      + "</section>"
+      + '<section class="st-card" id="scCardGuess">'
+      + '<div class="st-head"><h2 class="st-title">1 · 상대 덱 체크 <span class="st-sub">상대 보드 기물 1~3명 탭</span></h2>'
+      + '<div class="st-head-actions"><button type="button" class="st-chip" data-act="scout-clear">비우기</button></div></div>'
+      + '<div class="st-sel" id="scoutSel">' + scoutChipsHtml() + "</div>"
+      + (scoutUi.traits.length ? '<div class="sc-traits"><span class="st-k">감지 시너지</span>' + scoutUi.traits.map(function (t) { return '<button type="button" class="sc-tchip" data-act="scout-trait-remove" data-trait="' + esc(t) + '">' + esc(t) + " ×</button>"; }).join("") + "</div>" : "")
+      + '<div class="st-tools"><input class="st-search" id="scoutSearch" type="text" inputmode="text" lang="ko" placeholder="상대 기물 검색 (한글 · 초성 · 영타)" autocomplete="off" value="' + esc(scoutUi.query) + '" /></div>'
+      + '<div class="st-pick" id="scoutPicker">' + scoutPickerHtml() + "</div>"
+      + '<div class="sc-results" id="scoutResults">' + scoutResultsHtml(res) + "</div>"
+      + "</section>"
+      + '<section class="st-card" id="scCardRiot">'
+      + '<div class="st-head"><h2 class="st-title">2 · 로비 상대 닉네임 모스트 조회 <span class="st-sub">Riot ID 최대 7명 · 1탭 링크</span></h2></div>'
+      + '<textarea class="sc-textarea" id="scoutRiotInput" rows="3" placeholder="예) Hide on bush#KR1&#10;상대2#KR2, 상대3#KR1" autocomplete="off" spellcheck="false">' + esc(scoutUi.riotText) + "</textarea>"
+      + '<div class="st-head-actions" style="margin-top:6px"><button type="button" class="st-chip on" data-act="scout-riot-build">링크 만들기</button><button type="button" class="st-chip" data-act="scout-riot-clear">입력 지우기</button></div>'
+      + '<div class="sc-riotlist" id="scoutRiotLinks">' + scoutRiotHtml() + "</div>"
+      + "</section>"
+      + "</div>";
+    root.innerHTML = html;
+    if (!scoutUi.bound) bindScout(root);
+  }
+  function onScoutClick(e) {
+    var t = e && e.target;
+    var el = t && t.closest ? t.closest("[data-act]") : null;
+    if (!el) return;
+    var act = el.getAttribute("data-act");
+    var name = el.getAttribute("data-name");
+    if (act === "scout-add") scoutAddUnit(name);
+    else if (act === "scout-remove") scoutRemoveUnit(name);
+    else if (act === "scout-clear") scoutClear();
+    else if (act === "scout-trait-remove") scoutRemoveTrait(el.getAttribute("data-trait"));
+    else if (act === "scout-riot-build") {
+      ensureScoutUi();
+      var ta = document.getElementById("scoutRiotInput");
+      if (ta) scoutUi.riotText = ta.value || "";
+      saveScoutUi();
+      var box = document.getElementById("scoutRiotLinks");
+      if (box) box.innerHTML = scoutRiotHtml();
+    } else if (act === "scout-riot-clear") {
+      ensureScoutUi();
+      scoutUi.riotText = "";
+      saveScoutUi();
+      var ta2 = document.getElementById("scoutRiotInput");
+      if (ta2 && ta2.value !== undefined) ta2.value = "";
+      var box2 = document.getElementById("scoutRiotLinks");
+      if (box2) box2.innerHTML = scoutRiotHtml();
+    }
+  }
+  function onScoutInput(e) {
+    var t = e && e.target;
+    if (!t) return;
+    if (t.id === "scoutSearch") {
+      ensureScoutUi();
+      scoutUi.query = t.value || "";
+      var pick = document.getElementById("scoutPicker");
+      if (pick) pick.innerHTML = scoutPickerHtml();
+    } else if (t.id === "scoutRiotInput") {
+      ensureScoutUi();
+      scoutUi.riotText = t.value || "";
+      saveScoutUi();
+      var box = document.getElementById("scoutRiotLinks");
+      if (box) box.innerHTML = scoutRiotHtml();
+    }
+  }
+  function bindScout(root) {
+    if (scoutUi.bound) return;
+    scoutUi.bound = true;
+    if (root && root.addEventListener) {
+      root.addEventListener("click", onScoutClick);
+      root.addEventListener("input", onScoutInput);
+      root.addEventListener("compositionend", onScoutInput);
+    }
+  }
+
   // ---------------------------------------------------------------- export
   window.TFT_STARTER_API = {
     // pure logic (tests + overlay parity)
@@ -1245,8 +1986,21 @@
     boardChamps: boardChamps,
     normalizeSelected: normalizeSelected,
     normalizePicked: normalizePicked,
+    // v1.0.6 해금 경고 · 스카우팅 (pure)
+    UNLOCK_INFO: UNLOCK_INFO,
+    UNLOCK_STAGE_CHIPS: UNLOCK_STAGE_CHIPS,
+    unlockList: unlockList,
+    unlockInfo: unlockInfo,
+    unlockLevel: unlockLevel,
+    unlockAlertsForComp: unlockAlertsForComp,
+    unlockBlockHtml: unlockBlockHtml,
+    scoutMatch: scoutMatch,
+    scoutDetectText: scoutDetectText,
+    parseRiotIds: parseRiotIds,
+    riotLinks: riotLinks,
     // UI
     renderStarterTab: renderStarterTab,
+    renderScoutTab: renderScoutTab,
     resetStarter: resetStarter,
     addChamp: addChamp,
     subChamp: subChamp,
@@ -1257,7 +2011,7 @@
     addItem: addItem,
     subItem: subItem,
     applyPreset: applyPreset,
-    getUiState: function () { ensureUi(); return { selected: ui.selected.map(function (s) { return { name: s.name, star: s.star, qty: s.qty || 1 }; }), comps: JSON.parse(JSON.stringify(ui.comps)), picked: JSON.parse(JSON.stringify(ui.picked)), query: ui.query, cost: ui.cost, showAllItems: ui.showAllItems }; },
+    getUiState: function () { ensureUi(); return { selected: ui.selected.map(function (s) { return { name: s.name, star: s.star, qty: s.qty || 1 }; }), comps: JSON.parse(JSON.stringify(ui.comps)), picked: JSON.parse(JSON.stringify(ui.picked)), query: ui.query, cost: ui.cost, showAllItems: ui.showAllItems, stage: unlockStageKey(ui.stage) }; },
     setUiState: function (o) {
       ensureUi();
       if (o) {
@@ -1267,9 +2021,32 @@
         if (o.query !== undefined) ui.query = o.query;
         if (o.cost !== undefined) ui.cost = o.cost;
         if (o.showAllItems !== undefined) ui.showAllItems = !!o.showAllItems;
+        if (o.stage !== undefined) ui.stage = unlockStageKey(o.stage);
       }
     },
     reloadState: function () { ui.selected = null; ui.bound = false; loadUiState(); },
+    // v1.0.6 해금 기준 스테이지 · 스카우팅 상태
+    setUnlockStage: function (v) { ensureUi(); ui.stage = unlockStageKey(v); saveUi(); renderStarterTab(); },
+    getUnlockStage: function () { ensureUi(); return unlockStageKey(ui.stage); },
+    getScoutState: function () { ensureScoutUi(); return { units: scoutUi.units.slice(), traits: scoutUi.traits.slice(), query: scoutUi.query, riotText: scoutUi.riotText }; },
+    setScoutState: function (o) {
+      ensureScoutUi();
+      if (o) {
+        if (o.units) scoutUi.units = (o.units || []).map(function (n) { return BOARD_ALIAS[n] || n; }).filter(function (n, i, arr) { return ctx().byName[n] && arr.indexOf(n) === i; }).slice(0, SCOUT_MAX_UNITS);
+        if (o.traits) scoutUi.traits = (o.traits || []).slice(0, 8);
+        if (o.query !== undefined) scoutUi.query = o.query;
+        if (o.riotText !== undefined) scoutUi.riotText = o.riotText;
+        saveScoutUi();
+        renderScoutTab();
+      }
+    },
+    scoutAddUnit: scoutAddUnit,
+    scoutRemoveUnit: scoutRemoveUnit,
+    scoutClear: scoutClear,
+    scoutSetUnits: scoutSetUnits,
+    scoutSetRiotText: scoutSetRiotText,
+    SCOUT_COUNTERS: SCOUT_COUNTERS,
+    SCOUT_MAX_UNITS: SCOUT_MAX_UNITS,
     DEFAULT_PRESET: DEFAULT_PRESET,
     TIER_SCORE: TIER_SCORE,
     QUICK_ITEMS: QUICK_ITEMS,
@@ -1280,4 +2057,5 @@
     REROLL_BONUS: REROLL_BONUS
   };
   window.renderStarterTab = renderStarterTab;
+  window.renderScoutTab = renderScoutTab;
 })();

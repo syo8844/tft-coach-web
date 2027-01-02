@@ -15454,6 +15454,10 @@
       rowsHtml += `<div class="tb-row${row % 2 === 1 ? " tb-row-odd" : ""}">${cells}</div>`;
     }
     const lvlLabel = levelKey ? `${levelKey}렙` : "최종";
+    const starterApi = window.TFT_STARTER_API || null;
+    const unlockHtml = (starterApi && typeof starterApi.unlockBlockHtml === "function")
+      ? starterApi.unlockBlockHtml(r, "auto", { className: "ul-block tier-unlock", showCost: true })
+      : "";
     return `<div class="tier-board-head"><span>4×7 배치도 · ${lvlLabel} (${board.length}기물)</span><span class="tier-board-sub">위가 1열 · 상대 진영</span></div>
       <div class="tier-board" role="img" aria-label="${r.name} ${lvlLabel} 배치도">${rowsHtml}</div>
       <div class="tier-legend">
@@ -15462,7 +15466,8 @@
         <span><i class="tb-dot tb-sub"></i>서브딜</span>
         <span><i class="tb-dot tb-sup"></i>서포터</span>
       </div>
-      ${tip ? `<div class="tier-postip"><b>배치 핵심</b> · ${tip}</div>` : ""}`;
+      ${tip ? `<div class="tier-postip"><b>배치 핵심</b> · ${tip}</div>` : ""}
+      ${unlockHtml}`;
   }
 
   function tierBoardHtml(r, idx) {

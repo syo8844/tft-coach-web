@@ -77,6 +77,7 @@ const KNOWN_IDS = [
   "statsChamp", "statsSynergy", "statsTier", "statsExplorerInfo", "statsResetBtn",
   "metaFavOnlyBtn", "metaRecentRow", "itemMatrix", "itemMatrixInfo",
   "starterRoot", "starterPicker",
+  "scoutRoot", "scoutPicker", "scoutResults", "scoutSel", "scoutRiotInput", "scoutRiotLinks", "scoutMyDeck", "scoutSearch",
 ];
 
 const doc = {
@@ -887,6 +888,284 @@ const STARTER = sandbox.TFT_STARTER_API;
     (allHtml.match(/data-act="item-add"/g) || []).length === 41 && allHtml.includes('data-act="item-add" data-name="가고일 돌갑옷"'),
     (allHtml.match(/data-act="item-add"/g) || []).length);
   STARTER.resetStarter();
+}
+
+// ---------------------------------------------------------------------------
+// 12) v1.0.6 — 해금 조건·데드라인 경고 + 스카우팅 (상대 덱 · 겹침 · 카운터 · Riot ID)
+// ---------------------------------------------------------------------------
+{
+  // ---- 12-1) 해금 데이터 38기물 (도감 note 원문 기반)
+  const ulist = STARTER.unlockList();
+  check("해금: 38기물 테이블 (도감 해금 기물 전수)", ulist.length === 38, ulist.length);
+  const infos = ulist.map((n) => STARTER.unlockInfo(n));
+  check("해금: 38기물 모두 조건·데드라인·스테이지(2~5)·경고문 보유 · 비해금 기물은 null",
+    infos.every((i) => i && i.cond && i.deadline && i.stage >= 2 && i.stage <= 5 && i.alert) &&
+    STARTER.unlockInfo("루시안") === null && STARTER.unlockInfo("잭스") === null);
+  const sera = STARTER.unlockInfo("세라핀");
+  check("해금(세라핀): 조건 '스테이지 2 초밥 전 새로고침 4회' · 2-7 전 · 스테이지 2 · 경고 '2-7 전 리롤 4회 필수!'",
+    sera.cond === "스테이지 2 초밥 전 새로고침 4회" && sera.deadline === "2-7 전" && sera.stage === 2 &&
+    sera.alert.includes("2-7 전 리롤 4회 필수!") && sera.alert.includes("6렙 리롤 타이밍 붕괴"), sera);
+  const zak = STARTER.unlockInfo("자크");
+  check("해금(자크): 조건 '7렙 · 서로 다른 비치 팝·전쟁기계 5명' · 3-5~4-2 전 · 스테이지 4 · 경고문",
+    zak.cond === "7렙 · 서로 다른 비치 팝·전쟁기계 5명" && zak.deadline === "3-5~4-2 전" && zak.stage === 4 &&
+    zak.alert.includes("비치 팝/전쟁기계 5명"), zak);
+  const tal = STARTER.unlockInfo("탈리야");
+  check("해금(탈리야): 5-1 전 · 스테이지 5 · 조건 원문",
+    tal.deadline === "5-1 전" && tal.stage === 5 && tal.cond === "각 단계 챔피언이 비치 팝 칸 시작", tal);
+  check("해금 데이터: 징크스·케일·스미치·티버·그웬·애쉬·트리스타나·나서스·티모 모두 등록",
+    ["징크스", "케일", "스미치", "티버", "그웬", "애쉬", "트리스타나", "나서스", "티모"].every((n) => !!STARTER.unlockInfo(n)));
+
+  // ---- 12-2) 경고 레벨 규칙
+  check("경고 레벨: 현재=마감 critical · 다음 스테이지 warn · 여유 info · 이미 지남 overdue critical",
+    STARTER.unlockLevel(2, "2") === "critical" && STARTER.unlockLevel(4, "3") === "warn" &&
+    STARTER.unlockLevel(5, "3") === "info" && STARTER.unlockLevel(4, "4") === "critical" &&
+    STARTER.unlockLevel(2, "4") === "critical" && STARTER.unlockLevel(5, "5") === "critical");
+  check("경고 레벨(auto): 2스테이지→critical · 3·4→warn · 5→info",
+    STARTER.unlockLevel(2, null) === "critical" && STARTER.unlockLevel(3, null) === "warn" &&
+    STARTER.unlockLevel(4, null) === "warn" && STARTER.unlockLevel(5, null) === "info");
+
+  // ---- 12-3) 덱별 해금 경고 (잭스 리롤 · 전쟁기계 유미)
+  const compByName = (key) => META.tiers.find((c) => c.name.includes(key));
+  const jaxComp = compByName("잭스 리롤");
+  const jaxIdx = META.tiers.indexOf(jaxComp);
+  const yuumiComp = compByName("전쟁기계 유미");
+  const uaJax2 = STARTER.unlockAlertsForComp(jaxComp, 2);
+  const uj2 = Object.fromEntries(uaJax2.unlocks.map((u) => [u.name, u]));
+  check("해금 경고(잭스 리롤 · 2스테이지): 세라핀 critical + 2-7 전 + 리롤 4회 경고문",
+    uj2["세라핀"] && uj2["세라핀"].level === "critical" && uj2["세라핀"].deadline === "2-7 전" &&
+    uj2["세라핀"].alert === "2-7 전 리롤 4회 필수! 놓치면 6렙 리롤 타이밍 붕괴" && uj2["세라핀"].relation === "related", uj2["세라핀"]);
+  check("해금 경고(잭스 리롤 · 2스테이지): 나서스 critical · 티버 warn · 아칼리(K/DA) info · 보드 기물 relation=board",
+    uj2["나서스"].level === "critical" && uj2["티버"].level === "warn" && uj2["티버"].relation === "board" &&
+    uj2["아칼리 (K/DA)"].level === "info" && uj2["아칼리 (K/DA)"].relation === "board",
+    uaJax2.unlocks.map((u) => u.name + ":" + u.level));
+  check("해금 경고(auto): 잭스 리롤 세라핀 critical · summary '⚠️ 해금 주의'",
+    STARTER.unlockAlertsForComp(jaxComp, "auto").unlocks.find((u) => u.name === "세라핀").level === "critical" &&
+    uaJax2.summary.startsWith("⚠️ 해금 주의"));
+  const uaJax3 = STARTER.unlockAlertsForComp(jaxComp, "3");
+  const uj3 = Object.fromEntries(uaJax3.unlocks.map((u) => [u.name, u]));
+  check("해금 경고(잭스 리롤 · 3스테이지): 세라핀 overdue(마감) · 티버 critical(3-5 전) · summary '🚨 해금 마감'",
+    uj3["세라핀"].overdue === true && uj3["세라핀"].line.includes("마감(2-7 전)") && uj3["티버"].level === "critical" &&
+    uj3["티버"].overdue === false && uaJax3.overdueCount === 2 && uaJax3.summary.startsWith("🚨 해금 마감"), uaJax3.summary);
+  const uaJax5 = STARTER.unlockAlertsForComp(jaxComp, 5);
+  check("해금 경고(잭스 리롤 · 5스테이지+): 아칼리(K/DA) critical · 세라핀/티버 overdue",
+    uaJax5.unlocks.find((u) => u.name === "아칼리 (K/DA)").level === "critical" &&
+    uaJax5.unlocks.find((u) => u.name === "세라핀").overdue === true);
+  const uaY = STARTER.unlockAlertsForComp(yuumiComp, "auto");
+  const uy = Object.fromEntries(uaY.unlocks.map((u) => [u.name, u]));
+  check("해금 경고(전쟁기계 유미 · auto): 자크 warn · 탈리야 info(5-1 전) · 애니 warn · summary '⚠️ 해금 준비'",
+    uy["자크"].level === "warn" && uy["자크"].deadline === "3-5~4-2 전" &&
+    uy["탈리야"].level === "info" && uy["탈리야"].deadline === "5-1 전" && uy["애니"].level === "warn" &&
+    uaY.summary.startsWith("⚠️ 해금 준비"), uaY.summary);
+  const uaY4 = STARTER.unlockAlertsForComp(yuumiComp, 4);
+  const uy4 = Object.fromEntries(uaY4.unlocks.map((u) => [u.name, u]));
+  check("해금 경고(전쟁기계 유미 · 4스테이지): 자크 critical + '7렙(3-5~4-2) 전 서로 다른 비치 팝/전쟁기계 5명 배치!' · 탈리야 warn · 애니 overdue",
+    uy4["자크"].level === "critical" && uy4["자크"].overdue === false && uy4["자크"].alert === "7렙(3-5~4-2) 전 서로 다른 비치 팝/전쟁기계 5명 배치!" &&
+    uy4["탈리야"].level === "warn" && uy4["애니"].overdue === true, uy4["자크"]);
+  const uaNasus = STARTER.unlockAlertsForComp(compByName("나서스 리롤"), 2);
+  check("해금 경고(나서스 리롤 · 2스테이지): 세라핀(board)·나서스 board critical · 티버 warn · 3-5~4-2 자크 없음",
+    uaNasus.unlocks.find((u) => u.name === "세라핀").relation === "board" &&
+    uaNasus.unlocks.find((u) => u.name === "나서스").level === "critical" &&
+    !uaNasus.unlocks.some((u) => u.name === "자크"));
+  check("해금 경고(스카우팅 덱 idx 전달): 추천 덱 객체({idx})만으로도 원본 comp 해석",
+    STARTER.unlockAlertsForComp({ idx: jaxIdx, name: "잭스 리롤" }, 2).unlocks.some((u) => u.name === "세라핀"));
+  const emptyComp = compByName("더 액스 팩터");
+  check("해금 경고(해금 기물 없는 덱): unlocks 0 · unlockBlockHtml 빈 문자열",
+    STARTER.unlockAlertsForComp(emptyComp, "auto").total === 0 && STARTER.unlockBlockHtml(emptyComp, "auto") === "");
+  let allOk = true;
+  for (const comp of META.tiers) {
+    for (const st of ["auto", "2", "3", "4", "5"]) {
+      const a = STARTER.unlockAlertsForComp(comp, st);
+      if (!a || !Array.isArray(a.unlocks)) allOk = false;
+      if (a.unlocks.some((u) => !u.name || !u.cond || !u.deadline || !u.level || /NaN/.test(String(u.line)))) allOk = false;
+    }
+  }
+  check("해금 경고: 50덱 × 5기준 모두 정상 계산 (예외·NaN 없음)", allOk);
+
+  // ---- 12-4) 초반추천 렌더: 스테이지 칩 · 덱 카드 해금 블록 · 상태 저장
+  store.clear();
+  STARTER.reloadState();
+  STARTER.setUiState({ selected: [{ name: "잭스", star: 1, qty: 1 }], comps: {}, picked: {}, stage: "2" });
+  STARTER.renderStarterTab();
+  const jaxHtml = doc.getElementById("starterRoot").innerHTML;
+  check("해금 렌더(초반추천): 스테이지 칩 5개(자동·2·3·4·5스테이지+) — 2스테이지 선택 표시",
+    (jaxHtml.match(/class="st-stagechip/g) || []).length === 5 && jaxHtml.includes('data-act="stage" data-stage="2" aria-pressed="true"') &&
+    jaxHtml.includes("5스테이지+") && jaxHtml.includes("해금 경고 기준"));
+  check("해금 렌더(초반추천): 잭스 리롤 카드에 세라핀 ⚠️ · 2-7 전 · 조건 · 리롤 4회 경고문 · 기준 2스테이지",
+    jaxHtml.includes('data-unlock="세라핀"') && jaxHtml.includes("스테이지 2 초밥 전 새로고침 4회") &&
+    jaxHtml.includes("2-7 전 리롤 4회 필수! 놓치면 6렙 리롤 타이밍 붕괴") && jaxHtml.includes("기준 2스테이지") &&
+    jaxHtml.includes("ul-block st-unlock") && jaxHtml.includes("해금 조건 · 데드라인"),
+    { sera: jaxHtml.includes('data-unlock="세라핀"'), alert: jaxHtml.includes("리롤 4회 필수") });
+  STARTER.setUnlockStage("5");
+  const jaxHtml5 = doc.getElementById("starterRoot").innerHTML;
+  check("해금 렌더(초반추천 · 5스테이지+): 세라핀 🚨 마감 표시 · 기준 5스테이지+ · localStorage tft_starter_stage=5",
+    jaxHtml5.includes('data-unlock-stage="5"') && jaxHtml5.includes("기준 5스테이지+") &&
+    jaxHtml5.includes("🚨") && jaxHtml5.includes("마감(2-7 전) 지남") && localStorage.getItem("tft_starter_stage") === "5",
+    localStorage.getItem("tft_starter_stage"));
+  STARTER.reloadState();
+  check("해금 상태 저장: reloadState 후에도 stage='5' 유지 · setUiState(stage) 반영",
+    STARTER.getUiState().stage === "5" && STARTER.getUnlockStage() === "5");
+  STARTER.setUnlockStage("auto");
+  check("해금 상태 초기화: auto → localStorage 'auto' · 기준 라벨 없음",
+    STARTER.getUiState().stage === "auto" && localStorage.getItem("tft_starter_stage") === "auto" &&
+    !doc.getElementById("starterRoot").innerHTML.includes("기준 2스테이지"));
+  STARTER.setUiState({ selected: [{ name: "루시안", star: 2, qty: 1 }, { name: "잭스", star: 1, qty: 1 }], comps: {}, picked: {} });
+  STARTER.renderStarterTab();
+  check("해금 렌더: 기본 프리셋 Top5 에서도 해금 블록 표시(해금 기물 있는 덱) · NaN 없음",
+    doc.getElementById("starterRoot").innerHTML.includes("ul-block st-unlock") && !doc.getElementById("starterRoot").innerHTML.includes("NaN"));
+
+  // ---- 12-5) 메타 상세 해금 블록
+  META.setState({ metaFilter: "ALL", metaQuery: "", metaFavOnly: false, statsChamp: "", statsSynergy: "", metaSort: "tier" });
+  META.renderMeta();
+  const metaHtml = doc.getElementById("metaTierCards").innerHTML;
+  const jaxCardStart = metaHtml.indexOf(`data-tier-idx="${jaxIdx}"`);
+  const jaxCardEnd = metaHtml.indexOf("data-tier-idx=", jaxCardStart + 10);
+  const jaxCard = metaHtml.slice(jaxCardStart, jaxCardEnd > 0 ? jaxCardEnd : undefined);
+  check("해금 렌더(메타 상세): 잭스 리롤 카드에 ul-block tier-unlock · 세라핀 2-7 전 · 티버 3-5 전 · 카운터 아님",
+    jaxCard.includes("ul-block tier-unlock") && jaxCard.includes('data-unlock="세라핀"') &&
+    jaxCard.includes("2-7 전") && jaxCard.includes('data-unlock="티버"') && jaxCard.includes("3-5 전"),
+    { hasBlock: jaxCard.includes("tier-unlock") });
+  check("해금 렌더(메타 상세): 전쟁기계 유미 카드에 자크·탈리야 · 자크 3-5~4-2 전",
+    (() => {
+      const i = META.tiers.indexOf(yuumiComp);
+      const s = metaHtml.indexOf(`data-tier-idx="${i}"`);
+      const e = metaHtml.indexOf("data-tier-idx=", s + 10);
+      const card = metaHtml.slice(s, e > 0 ? e : undefined);
+      return card.includes('data-unlock="자크"') && card.includes("3-5~4-2 전") && card.includes('data-unlock="탈리야"') && card.includes("5-1 전");
+    })());
+
+  // ---- 12-6) 스카우팅 매칭 · 겹침 · 카운터
+  const sm = STARTER.scoutMatch(["잭스", "티버"], { myChamps: ["잭스"], myDeckIdx: jaxIdx, limit: 3 });
+  const top = sm.matches[0];
+  check("스카우팅: 잭스+티버 → Top1 잭스 리롤 · 일치 73% · 경호대 6 · 최대 3개",
+    top && top.name.includes("잭스 리롤") && top.confidence === 73 && top.topTrait === "경호대 6" && sm.matches.length === 3 && top.tier === "S", top && { n: top.name, c: top.confidence });
+  check("스카우팅: 카운터/배치 1줄 팁 — 경호대 규칙(치감 + 집중 포커스) · tip = '카운터: … · 배치: …'",
+    top.rule === "경호대" && top.counter.includes("치감(모렐로노미콘)") && top.position.includes("1열 중앙") &&
+    top.tip.startsWith("카운터: ") && top.tip.includes(" · 배치: "), top.tip);
+  check("스카우팅: 내 덱(잭스 리롤)과 겹침 경고 — 잭스·티버 겹침 · overlapWarning true · 보유/내 덱 구분",
+    sm.overlapWarning === true && top.overlapWarning === true &&
+    top.overlapNames.includes("잭스") && top.overlapNames.includes("티버") &&
+    top.overlap.find((x) => x.name === "잭스").mineChamp === true && top.overlap.find((x) => x.name === "잭스").mineDeck === true);
+  const smNo = STARTER.scoutMatch(["잭스", "티버"], { myChamps: ["세나"], myDeckIdx: META.tiers.findIndex((c) => c.name.includes("True Damage 세나")), limit: 3 });
+  check("스카우팅: 내 덱이 다르면(세나) 겹침 없음 · overlapWarning false",
+    smNo.matches[0].name.includes("잭스 리롤") && smNo.overlapWarning === false && smNo.matches[0].overlapWarning === false);
+  const sm1 = STARTER.scoutMatch(["잭스"], { myChamps: [], limit: 3 });
+  check("스카우팅: 기물 1명이면 최대 일치 60% 이하 · 잭스 단독 → 잭스 리롤",
+    sm1.matches[0].confidence <= 60 && sm1.matches[0].name.includes("잭스 리롤") && sm1.matches[0].overlapWarning === false, sm1.matches[0].confidence);
+  const sm3 = STARTER.scoutMatch(["잭스", "티버", "케넨"], { limit: 3 });
+  check("스카우팅: 기물 3명 잭스+티버+케넨 → 잭스 리롤 · 2명(73%)보다 높은 일치도(80% 이상)",
+    sm3.matches[0].name.includes("잭스 리롤") && sm3.matches[0].confidence >= 80 && sm3.matches[0].confidence > sm.matches[0].confidence, sm3.matches[0].confidence);
+  const smY = STARTER.scoutMatch(["티버", "자크", "탈리야"], { limit: 3 });
+  check("스카우팅: 티버+자크+탈리야 → 전쟁기계 유미/전쟁기계 덱 · 카운터에 전쟁기계 규칙",
+    smY.matches.some((m) => m.name.includes("전쟁기계 유미")) && smY.matches.some((m) => m.rule === "전쟁기계") &&
+    smY.matches.some((m) => m.counter.includes("전쟁기계")), smY.matches.map((m) => [m.name, m.confidence, m.rule]));
+  const smT = STARTER.scoutMatch({ units: [], traits: ["경호대"] }, { limit: 3 });
+  check("스카우팅: 시너지(경호대)만으로도 매칭 · 1개면 최대 50% 이하 · 매칭 덱 모두 경호대 보유",
+    smT.matches.length > 0 && smT.matches[0].confidence <= 50 && smT.matches.every((m) => m.matchedTraits.some((t) => t.trait === "경호대")), smT.matches[0] && smT.matches[0].confidence);
+  const smEmpty = STARTER.scoutMatch([], { limit: 3 });
+  check("스카우팅: 빈 입력 → matches 0 · overlapWarning false · 예외 없음",
+    smEmpty.matches.length === 0 && smEmpty.overlapWarning === false);
+  const smUnknown = STARTER.scoutMatch(["없는챔프"], { limit: 3 });
+  check("스카우팅: 모르는 기물 → matches 0", smUnknown.matches.length === 0 && smUnknown.total === 0);
+  const smInfer = STARTER.scoutMatch(["잭스", "티버"], { myChamps: ["잭스"], inferMyDeck: true, limit: 3 });
+  check("스카우팅: inferMyDeck 옵션 — 내 기물이 가장 많이 든 덱을 내 덱으로 추정",
+    smInfer.myDeck && smInfer.myDeck.name.includes("잭스"));
+
+  // ---- 12-7) OCR 텍스트 감지
+  const det = STARTER.scoutDetectText("경호대 4  잭스  티버  케넨\n6렙");
+  check("스카우팅 OCR 감지: 챔피언(잭스·티버·케넨) + 시너지(경호대) 추출",
+    ["잭스", "티버", "케넨"].every((n) => det.units.includes(n)) && det.traits.includes("경호대"), det);
+  const smTxt = STARTER.scoutMatch("경호대 4 잭스 티버 케넨");
+  check("스카우팅 OCR 매칭(text 입력): 잭스 리롤 Top1 · 감지 목록 포함",
+    smTxt.matches[0].name.includes("잭스 리롤") && smTxt.detected.units.includes("잭스") && smTxt.detected.traits.includes("경호대"));
+  check("스카우팅 OCR 감지: 별칭 '그브' → 그레이브즈 · 아칼리 기본명은 두 변형 모두",
+    STARTER.scoutDetectText("그브").units.includes("그레이브즈") &&
+    STARTER.scoutDetectText("아칼리").units.includes("아칼리 (K/DA)") && STARTER.scoutDetectText("아칼리").units.includes("아칼리 (True Damage)"));
+
+  // ---- 12-8) Riot ID 파싱 · 1탭 링크
+  const pr = STARTER.parseRiotIds("Hide on bush#KR1\n상대2, 상대3#KR2; Hide on bush#KR1");
+  check("Riot ID 파싱: 줄바꿈·쉼표·세미콜론 구분 · 중복 제거 · #태그 없으면 KR1 자동",
+    pr.count === 3 && pr.entries[0].riotId === "Hide on bush#KR1" && pr.entries[0].assumedTag === false &&
+    pr.entries[1].riotId === "상대2#KR1" && pr.entries[1].assumedTag === true &&
+    pr.entries[2].riotId === "상대3#KR2" && pr.entries[2].assumedTag === false, pr);
+  const pr8 = STARTER.parseRiotIds("a#KR1,b#KR1,c#KR1,d#KR1,e#KR1,f#KR1,g#KR1,h#KR1,i#KR1");
+  check("Riot ID 파싱: 최대 7명 · 초과 인원 extra 집계", pr8.count === 7 && pr8.extra === 2, { count: pr8.count, extra: pr8.extra });
+  const prFull = STARTER.parseRiotIds("전각＃kr1, name#k r 1");
+  check("Riot ID 파싱: 전각 ＃ · 태그 대문자/공백 제거", prFull.count === 2 && prFull.entries[0].tagLine === "KR1" && prFull.entries[1].tagLine === "KR1", prFull);
+  const lk = STARTER.riotLinks(pr.entries[0], "kr");
+  check("Riot 링크: OP.GG TFT · tactics.tools · lolchess — 공백 %20 인코딩",
+    lk.opgg === "https://op.gg/tft/summoners/kr/Hide%20on%20bush-KR1" &&
+    lk.tactics === "https://tactics.tools/player/kr/Hide%20on%20bush/KR1" &&
+    lk.lolchess === "https://lolchess.gg/profile/kr/Hide%20on%20bush-KR1", lk);
+  const lkKo = STARTER.riotLinks("도구 탈리야#KR1", "kr");
+  check("Riot 링크: 한글 닉네임 UTF-8 인코딩 · 잘못된 region 은 kr 폴백 · 문자열 입력도 허용",
+    lkKo.opgg === "https://op.gg/tft/summoners/kr/%EB%8F%84%EA%B5%AC%20%ED%83%88%EB%A6%AC%EC%95%BC-KR1" &&
+    STARTER.riotLinks("a#KR1", "zzzzzz").opgg.startsWith("https://op.gg/tft/summoners/kr/") &&
+    STARTER.riotLinks("", "kr") === null, lkKo);
+
+  // ---- 12-9) 스카우팅 탭 렌더 (웹·미니앱 공용)
+  store.clear();
+  STARTER.reloadState();
+  STARTER.setUiState({ selected: [{ name: "잭스", star: 1, qty: 1 }], comps: {}, picked: {} });
+  STARTER.setScoutState({ units: ["잭스", "티버"], traits: [], query: "", riotText: "Hide on bush#KR1\n상대2" });
+  const scHtml = doc.getElementById("scoutRoot").innerHTML;
+  check("스카우팅 렌더: 탭 카드 3개(내 덱 기준 · 상대 덱 체크 · 로비 닉네임) · 내 덱 기준 문구",
+    scHtml.includes("sc-intro") && scHtml.includes("scCardGuess") && scHtml.includes("scCardRiot") &&
+    scHtml.includes("내 덱 기준:") && scHtml.includes("잭스") && scHtml.includes("내 덱 기준"));
+  check("스카우팅 렌더: 결과 카드 — 잭스 리롤 · 일치 73% · 카운터/배치 · ⚠️ 내 덱과 겹침!",
+    scHtml.includes("잭스 리롤") && scHtml.includes("일치 73%") && scHtml.includes("sc-overlap") &&
+    scHtml.includes("⚠️ 내 덱과 겹침!") && scHtml.includes("치감(모렐로노미콘)") && scHtml.includes("배치:"),
+    { overlap: scHtml.includes("내 덱과 겹침"), pct: scHtml.includes("일치 73%") });
+  check("스카우팅 렌더: Riot ID 링크 3종 × 2명 · target=_blank rel=noopener · #KR1 자동 표시",
+    (scHtml.match(/class="sc-link"/g) || []).length === 6 &&
+    scHtml.includes('href="https://op.gg/tft/summoners/kr/Hide%20on%20bush-KR1" target="_blank" rel="noopener noreferrer"') &&
+    scHtml.includes('href="https://tactics.tools/player/kr/Hide%20on%20bush/KR1"') &&
+    scHtml.includes('href="https://lolchess.gg/profile/kr/Hide%20on%20bush-KR1"') &&
+    scHtml.includes("#KR1 자동") && scHtml.includes("상대2"),
+    (scHtml.match(/class="sc-link"/g) || []).length);
+  check("스카우팅 렌더: 라이엇 API 한계 안내(실시간 상대 보드 미제공) · /api/riot/sync 언급 · NaN 없음",
+    scHtml.includes("실시간 상대 보드") && scHtml.includes("/api/riot/sync") && !scHtml.includes("NaN"));
+  check("스카우팅 상태 저장: localStorage tft_scout_units / tft_scout_riotids · getScoutState",
+    JSON.parse(localStorage.getItem("tft_scout_units")) .join(",") === "잭스,티버" &&
+    localStorage.getItem("tft_scout_riotids").includes("Hide on bush#KR1") &&
+    STARTER.getScoutState().units.length === 2);
+  STARTER.setScoutState({ units: ["잭스", "티버", "케넨", "릴리아", "크산테", "바드"], traits: [], riotText: "" });
+  check("스카우팅 상태: 상대 기물 최대 5명 제한", STARTER.getScoutState().units.length === 5, STARTER.getScoutState().units);
+  STARTER.scoutClear();
+  const scEmpty = doc.getElementById("scoutRoot").innerHTML;
+  check("스카우팅 렌더(빈 상태): 결과 안내문 · Riot ID 안내문 · 링크 0개",
+    scEmpty.includes("상대 기물을 1~3명 탭하면") && scEmpty.includes("로비에서 본 상대 Riot ID") &&
+    !scEmpty.includes('class="sc-link"') && (scEmpty.match(/class="sc-match/g) || []).length === 0);
+  STARTER.scoutAddUnit("잭스"); STARTER.scoutAddUnit("티버");
+  check("스카우팅 조작: scoutAddUnit 2명 추가 · scoutRemoveUnit 로 빼기",
+    STARTER.getScoutState().units.join(",") === "잭스,티버" && (STARTER.scoutRemoveUnit("티버"), STARTER.getScoutState().units.join(",") === "잭스"));
+  STARTER.scoutAddUnit("잭스");
+  check("스카우팅 조작: 이미 고른 기물을 다시 탭하면 제거(토글)", STARTER.getScoutState().units.length === 0);
+
+  // ---- 12-10) 마크업 · 동기화 (웹 · 미니앱 · 오버레이)
+  const webStarter2 = fs.readFileSync(path.join(PUBLIC_DIR, "starter.js"), "utf8");
+  const miniStarter2 = fs.readFileSync(path.resolve(ROOT, "..", "mini-apps", "tft-coach", "starter.js"), "utf8");
+  check("v1.0.6 공용 파일 동기화: 웹 starter.js == 미니앱 starter.js (해금·스카우팅 포함)", webStarter2 === miniStarter2 && webStarter2.includes("UNLOCK_INFO") && webStarter2.includes("scoutMatch"));
+  const webMeta2 = fs.readFileSync(path.join(PUBLIC_DIR, "meta.js"), "utf8");
+  const miniMeta2 = fs.readFileSync(path.resolve(ROOT, "..", "mini-apps", "tft-coach", "meta.js"), "utf8");
+  check("v1.0.6 공용 파일 동기화: 웹 meta.js == 미니앱 meta.js (메타 상세 해금 블록 포함)", webMeta2 === miniMeta2 && webMeta2.includes("unlockBlockHtml"));
+  const webApp2 = fs.readFileSync(path.join(ROOT, "components", "TftCoachApp.tsx"), "utf8");
+  const miniIndex2 = fs.readFileSync(path.resolve(ROOT, "..", "mini-apps", "tft-coach", "index.html"), "utf8");
+  check("v1.0.6 웹 마크업: 스카우팅 탭 · pane-scout · scoutRoot · renderScoutTab 호출",
+    webApp2.includes('label: "스카우팅"') && webApp2.includes('id="pane-scout"') && webApp2.includes('id="scoutRoot"') &&
+    webApp2.includes('if (tab === "scout") w.renderScoutTab?.();'));
+  check("v1.0.6 미니앱 마크업: 스카우팅 탭 버튼 · pane-scout · scoutRoot · applyTab renderScoutTab 호출",
+    miniIndex2.includes('data-tab="scout"') && miniIndex2.includes('id="pane-scout"') && miniIndex2.includes('id="scoutRoot"') &&
+    miniIndex2.includes('if (name === "scout" && window.renderScoutTab) window.renderScoutTab();') && miniIndex2.includes('.ul-block{'));
+  check("v1.0.6: 전역 window.renderScoutTab 노출 · unlock/scout API 공개",
+    typeof sandbox.renderScoutTab === "function" && sandbox.renderScoutTab === STARTER.renderScoutTab &&
+    typeof STARTER.unlockAlertsForComp === "function" && typeof STARTER.scoutMatch === "function" && typeof STARTER.riotLinks === "function");
+  const overlaySrc = fs.readFileSync(path.join(ROOT, "overlay", "overlay.py"), "utf8");
+  check("v1.0.6 오버레이: APP_VERSION 1.0.6 · UNLOCK_INFO 38 · scout_match · F9 스카우팅 캡처 · 스카우팅 탭",
+    overlaySrc.includes('APP_VERSION = "1.0.6"') && overlaySrc.includes("UNLOCK_INFO = {") && overlaySrc.includes("def scout_match(") &&
+    overlaySrc.includes("VK_F9 = 0x78") && overlaySrc.includes('("scout", "스카우팅")') && overlaySrc.includes("def scout_capture_ocr(self)"));
+  const overlayAlias = overlaySrc.match(/UNLOCK_INFO = \{([\s\S]*?)\n\}/);
+  const unlockKeysPy = overlayAlias ? (overlayAlias[1].match(/^\s{4}"[^"]+":/gm) || []).length : 0;
+  check("v1.0.6 오버레이: UNLOCK_INFO 항목 38개 (웹·미니앱과 동일)", unlockKeysPy === 38 && ulist.every((n) => overlaySrc.includes(`"${n}":`)), unlockKeysPy);
 }
 
 console.log("\n==================================================");

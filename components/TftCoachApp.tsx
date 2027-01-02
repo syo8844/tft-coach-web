@@ -6,6 +6,7 @@ import RiotSyncPanel from "@/components/RiotSyncPanel";
 type TabId =
   | "meta"
   | "starter"
+  | "scout"
   | "smeech"
   | "slam"
   | "champions"
@@ -16,6 +17,7 @@ type TabId =
 const TABS: { id: TabId; label: string }[] = [
   { id: "meta", label: "메타" },
   { id: "starter", label: "초반추천" },
+  { id: "scout", label: "스카우팅" },
   { id: "smeech", label: "스미치" },
   { id: "slam", label: "초반템" },
   { id: "champions", label: "챔피언" },
@@ -31,7 +33,7 @@ const TABS: { id: TabId; label: string }[] = [
  * 3) slam.js      — 2~6재료 초반템 조합/순열 계산기 + 36종 티어표
  * 4) meta.js      — 19.2b 메타 티어표 + 스미치 9시너지 계산기 + 챔피언 꿀팁
  * 5) app.js       — 챔피언/아이템/증강체 도감 렌더링 (한글 · 초성 · 영타 검색)
- * 6) starter.js   — 초반 기물 + 템 → 시너지·덱 추천기 (50덱·36완성템 공용 엔진)
+ * 6) starter.js   — 초반 기물 + 템 → 시너지·덱 추천기 + 해금 경고 + 스카우팅 (50덱·36완성템 공용 엔진)
  */
 const DATA_SCRIPTS = [
   "/tft-coach/data.js",
@@ -54,6 +56,7 @@ type CoachWindow = Window & {
   renderItemMatrix?: () => void;
   renderMetaTab?: () => void;
   renderStarterTab?: () => void;
+  renderScoutTab?: () => void;
 };
 
 function loadScript(src: string): Promise<void> {
@@ -120,6 +123,7 @@ export default function TftCoachApp() {
     if (tab === "smeech") w.renderSmeechTab?.();
     if (tab === "meta") w.renderMetaTab?.();
     if (tab === "starter") w.renderStarterTab?.();
+    if (tab === "scout") w.renderScoutTab?.();
     if (tab === "items") w.renderItemMatrix?.();
     if (tab === "champions" || tab === "items" || tab === "augments") {
       w.renderTftGuide?.();
@@ -303,6 +307,16 @@ export default function TftCoachApp() {
         className={tab === "starter" ? undefined : "hidden"}
       >
         <div id="starterRoot" />
+      </main>
+
+      {/* ── 스카우팅: 상대 덱 추정 · 겹침 · 카운터 · Riot ID 링크 ── */}
+      <main
+        id="pane-scout"
+        role="tabpanel"
+        aria-labelledby="tab-scout"
+        className={tab === "scout" ? undefined : "hidden"}
+      >
+        <div id="scoutRoot" />
       </main>
 
       {/* ── 스미치 9시너지 실시간 해금 계산기 ── */}
