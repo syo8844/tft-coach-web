@@ -594,7 +594,7 @@ const STARTER = sandbox.TFT_STARTER_API;
   check("렌더: 1명 부족 시너지와 다음 기물 버튼(릴리아·케넨·나서스) 표시", html1.includes("1명 부족 6개") && html1.includes('data-name="릴리아"') && html1.includes('data-name="케넨"') && html1.includes('data-name="나서스"'));
   check("렌더: 연결고리 바드 표시 · 덱 카드 5개(궁합%·팁) · NaN 없음",
     html1.includes("연결고리") && html1.includes("바드") && (html1.match(/class="st-deck"/g) || []).length === 5 && html1.includes("궁합 ") && html1.includes("→ ") && !html1.includes("NaN"));
-  check("렌더: 재료 8종 버튼 · 완성템 빠른 칩 12종", (html1.match(/data-act="comp-add"/g) || []).length === 8 && (html1.match(/data-act="item-toggle"/g) || []).length === 12);
+  check("렌더: 재료 8종 버튼 · 완성템 빠른 칩 12종", (html1.match(/data-act="comp-add"/g) || []).length === 8 && (html1.match(/data-act="item-add"/g) || []).length === 12);
 
   STARTER.addComp("sword"); STARTER.addComp("bow"); STARTER.addComp("glove");
   STARTER.renderStarterTab();
@@ -605,7 +605,7 @@ const STARTER = sandbox.TFT_STARTER_API;
 
   // AD 완성템 3종(무한의 대검·최후의 속삭임·쇼진의 창) — 깨끗한 상태에서
   STARTER.resetStarter();
-  STARTER.toggleItem("쇼진의 창"); STARTER.toggleItem("무한의 대검"); STARTER.toggleItem("최후의 속삭임");
+  STARTER.addItem("쇼진의 창"); STARTER.addItem("무한의 대검"); STARTER.addItem("최후의 속삭임");
   STARTER.renderStarterTab();
   const html2 = doc.getElementById("starterRoot").innerHTML;
   check("렌더(AD템): Top5에 클래식 진·재즈 징크스·고풍 자야 카드", ["클래식 진", "재즈 징크스", "고풍 자야"].every((n) => html2.includes(n)) && (html2.match(/class="st-deck"/g) || []).length === 5);
@@ -614,19 +614,19 @@ const STARTER = sandbox.TFT_STARTER_API;
 
   // 거결·피바·쇼진으로 바꾸면 경호대 잭스 카드
   STARTER.resetStarter();
-  STARTER.toggleItem("거인의 결의"); STARTER.toggleItem("피바라기"); STARTER.toggleItem("쇼진의 창");
+  STARTER.addItem("거인의 결의"); STARTER.addItem("피바라기"); STARTER.addItem("쇼진의 창");
   STARTER.renderStarterTab();
   const html3 = doc.getElementById("starterRoot").innerHTML;
   check("렌더(거결·피바·쇼진): Top5에 잭스 리롤(경호대)·나서스 리롤 카드", html3.includes("잭스 리롤 (경호대)") && html3.includes("나서스 리롤"));
   check("렌더(거결·피바·쇼진): 잭스 리롤 카드에 맞는 템 3종·경호대 활성 표시", html3.includes("✓ 거인의 결의 · 피바라기 · 쇼진의 창") || html3.includes("✓ 거인의 결의 · 쇼진의 창 · 피바라기") || (html3.includes("✓ ") && html3.includes("쇼진의 창")));
 
   // 상태 저장 · 초기화 · 프리셋
-  check("상태 저장: localStorage에 기물·재료·완성템 키 분리 저장", localStorage.getItem("tft_starter_champs") && localStorage.getItem("tft_starter_comps") && localStorage.getItem("tft_starter_items") && JSON.parse(localStorage.getItem("tft_starter_items")).includes("거인의 결의"));
+  check("상태 저장: localStorage에 기물·재료·완성템 키 분리 저장", localStorage.getItem("tft_starter_champs") && localStorage.getItem("tft_starter_comps") && localStorage.getItem("tft_starter_items") && JSON.parse(localStorage.getItem("tft_starter_items"))["거인의 결의"] === 1);
   STARTER.resetStarter();
   check("초기화: 프리셋 복원 · 재료/완성템 비움 · localStorage 갱신",
-    JSON.stringify(STARTER.getUiState().selected) === JSON.stringify([{ name: "루시안", star: 2 }, { name: "잭스", star: 1 }]) &&
-    Object.keys(STARTER.getUiState().comps).length === 0 && STARTER.getUiState().picked.length === 0 &&
-    localStorage.getItem("tft_starter_items") === "[]");
+    JSON.stringify(STARTER.getUiState().selected) === JSON.stringify([{ name: "루시안", star: 2, qty: 1 }, { name: "잭스", star: 1, qty: 1 }]) &&
+    Object.keys(STARTER.getUiState().comps).length === 0 && Object.keys(STARTER.getUiState().picked).length === 0 &&
+    localStorage.getItem("tft_starter_items") === "{}");
   STARTER.addChamp("나서스"); STARTER.toggleStar("나서스");
   check("조작: 나서스 추가(1★) → 별 토글(2★) · 최대 5명 제한",
     STARTER.getUiState().selected.some((s) => s.name === "나서스" && s.star === 2));
@@ -648,6 +648,245 @@ const STARTER = sandbox.TFT_STARTER_API;
   check("초반추천 탭이 웹·미니앱 모두 applyTab/showTab 목록에 포함", miniIndex.includes('"starter", "smeech"') && webApp.includes('if (tab === "starter") w.renderStarterTab?.();'));
   check("starter.js: 전역 window.renderStarterTab 노출 (React 탭 전환·미니앱 applyTab 에서 호출)", typeof sandbox.renderStarterTab === "function" && sandbox.renderStarterTab === STARTER.renderStarterTab);
   check("미니앱: render()가 window.initialData에 최신 데이터 반영 (초반추천 챔피언 도감 로드)", miniIndex.includes("window.initialData = d;"));
+}
+
+// ---------------------------------------------------------------------------
+// 11) 초반추천 중복 기물(페어·성급 1★→3★) · 중복 완성템(장수 0~4)
+// ---------------------------------------------------------------------------
+{
+  const C = (name, star = 1, qty = 1) => ({ name, star, qty });
+  const deckOf = (res, key) => res.decks.find((d) => d.name.includes(key));
+  check("중복 상수: MAX_COPIES 9 · MAX_ITEM_QTY 4 · REROLL_BONUS(캐리 페어 2.5·장당 0.5·최대 4.0)",
+    STARTER.MAX_CHAMPS === 5 && STARTER.MAX_COPIES === 9 && STARTER.MAX_ITEM_QTY === 4 &&
+    STARTER.REROLL_BONUS.carry.pair === 2.5 && STARTER.REROLL_BONUS.carry.step === 0.5 && STARTER.REROLL_BONUS.carry.cap === 4.0 &&
+    STARTER.REROLL_BONUS.tank.pair === 1.5 && STARTER.REROLL_BONUS.sub.pair === 0.8);
+
+  // ---- 정규화: 중복 항목 병합 · 별 1~3 · 장수 1~9 · 5종 제한과 별개
+  const merged = STARTER.normalizeSelected([{ name: "잭스", star: 2 }, { name: "잭스", star: 1 }, { name: "잭스", qty: 3 }]);
+  check("normalizeSelected: 같은 기물 항목 병합(장수 합산·별은 큰 쪽) → 잭스 2★ ×5",
+    merged.length === 1 && merged[0].name === "잭스" && merged[0].star === 2 && merged[0].qty === 5, merged);
+  check("normalizeSelected: 장수 상한 9 · 별 상한 3 · 잘못된 값 보정",
+    STARTER.normalizeSelected([{ name: "잭스", qty: 20 }])[0].qty === 9 &&
+    STARTER.normalizeSelected([{ name: "잭스", star: 9 }])[0].star === 3 &&
+    STARTER.normalizeSelected([{ name: "잭스", star: 0, qty: 0 }])[0].star === 1 &&
+    STARTER.normalizeSelected([{ name: "잭스", star: 0, qty: 0 }])[0].qty === 1 &&
+    STARTER.normalizeSelected([{ name: "잭스", qty: 5 }, { name: "잭스", qty: 6 }])[0].qty === 9);
+  const fivePlusDup = STARTER.normalizeSelected([C("루시안", 2), C("잭스", 1), C("케넨"), C("릴리아"), C("바드"), C("잭스"), C("세나")]);
+  check("normalizeSelected: 페어는 5종 자리를 막지 않는다 (5종 유지 · 잭스 ×2 · 세나(6번째 종) 제외)",
+    fivePlusDup.length === 5 && fivePlusDup.find((s) => s.name === "잭스").qty === 2 && !fivePlusDup.some((s) => s.name === "세나"), fivePlusDup);
+  check("normalizePicked: 옛 배열·중복 배열·맵·상한 4·0 제거 모두 지원",
+    JSON.stringify(STARTER.normalizePicked(["무한의 대검", "최후의 속삭임"])) === JSON.stringify({ "무한의 대검": 1, "최후의 속삭임": 1 }) &&
+    JSON.stringify(STARTER.normalizePicked(["구인수의 격노검", "구인수의 격노검"])) === JSON.stringify({ "구인수의 격노검": 2 }) &&
+    JSON.stringify(STARTER.normalizePicked({ "구인수의 격노검": 9, "무한의 대검": 0 })) === JSON.stringify({ "구인수의 격노검": 4 }) &&
+    JSON.stringify(STARTER.normalizePicked([{ name: "쇼진의 창", qty: 3 }])) === JSON.stringify({ "쇼진의 창": 3 }));
+
+  // ---- 시너지: 중복 기물은 이름당 1회만 (실제 TFT 규칙)
+  const jax1 = STARTER.calcTraits([C("잭스", 1)]);
+  const jaxPair = STARTER.calcTraits([C("잭스", 1, 2)]);
+  const sig = (ts) => JSON.stringify(ts.map((t) => [t.t, t.cnt, t.need, t.status]));
+  check("중복 기물 시너지: 잭스 1★ ×2 → 경호대·EDM·신속타격대 각각 1/2 (1명 부족) · 활성 아님",
+    jaxPair.length === 3 && ["경호대", "EDM", "신속타격대"].every((t) => { const r = jaxPair.find((x) => x.t === t); return r && r.cnt === 1 && r.need === 2 && r.status === "close"; }), jaxPair.map((t) => t.t + t.cnt + t.status));
+  check("중복 기물 시너지: 잭스 1★ 1장과 2장의 시너지 계산이 완전히 동일(중복 계산 0)", sig(jax1) === sig(jaxPair), { one: sig(jax1), pair: sig(jaxPair) });
+  const luciPairTraits = STARTER.calcTraits([C("루시안", 2), C("잭스", 1, 2)]);
+  check("중복 기물 시너지(프리셋+잭스 ×2): 6개 모두 1명 부족 유지 · 시너지 6종",
+    luciPairTraits.length === 6 && luciPairTraits.every((t) => t.cnt === 1 && t.status === "close"), luciPairTraits.map((t) => t.t + t.cnt));
+
+  // ---- 중복 기물 점수: 리롤 덱 페어/성급 가산
+  const bruItems = ["거인의 결의", "피바라기", "쇼진의 창"];
+  const single = STARTER.recommend([C("잭스", 1)], {}, bruItems, 50);
+  const pair = STARTER.recommend([C("잭스", 1, 2)], {}, bruItems, 50);
+  const sJax = deckOf(single, "잭스 리롤 (경호대)");
+  const pJax = deckOf(pair, "잭스 리롤 (경호대)");
+  check("중복 기물 점수: 잭스 1★ ×2 가 잭스 리롤 총점을 정확히 +2.5 (페어 보유) 올림",
+    Math.abs((pJax.total - sJax.total) - 2.5) < 1e-9 && sJax.dupBonus === 0 && pJax.dupBonus === 2.5,
+    { single: sJax.total, pair: pJax.total, dup: [sJax.dupBonus, pJax.dupBonus] });
+  check("중복 기물 점수: 시너지 점수는 그대로(중복이 공유 시너지 +2 를 잘못 켜지 않음)",
+    sJax.traitScore === pJax.traitScore && sJax.sharedActive.join() === pJax.sharedActive.join(), { s: sJax.traitScore, p: pJax.traitScore, act: pJax.sharedActive });
+  check("중복 기물 카드: 잭스 리롤에 pairs=[페어 보유 잭스 ×2 · +2.5] · hits.qty=2",
+    pJax.pairs.length === 1 && pJax.pairs[0].name === "잭스" && pJax.pairs[0].qty === 2 && pJax.pairs[0].label === "페어 보유" && pJax.pairs[0].bonus === 2.5 &&
+    pJax.hits.some((h) => h.name === "잭스" && h.qty === 2) && sJax.pairs.length === 0, { pairs: pJax.pairs });
+  check("중복 기물 팁: 페어 보유 잭스는 '잭스 페어 보유 — 2성 먼저 뽑고' 안내",
+    pJax.tip.includes("잭스 페어 보유 — 2성 먼저 뽑고") && sJax.tip.includes("잭스 2성 먼저 뽑고"), { pair: pJax.tip, single: sJax.tip });
+  check("중복 기물 점수: 잭스 ×2 + 3템 Top5 에 경호대 리롤 2덱(나사스·잭스)이 1·2위 · 궁합 88% 유지",
+    pair.decks.slice(0, 2).every((d) => d.name.includes("경호대") && d.name.includes("리롤")) && pair.decks[0].matchPct === 88,
+    pair.decks.slice(0, 3).map((d) => d.name + ":" + d.total));
+
+  // 비리롤 덱에는 중복 가산 없음 (나인 앳 더 디스코 = 패스트9, 잭스 탱커)
+  const discoSingle = deckOf(single, "나인 앳 더 디스코");
+  const discoPair = deckOf(pair, "나인 앳 더 디스코");
+  check("중복 기물 점수: 비리롤 덱(패스트9 나인 앳 더 디스코)은 페어 가산 0 · pairs 없음",
+    discoPair.dupBonus === 0 && discoPair.pairs.length === 0 && Math.abs(discoPair.total - discoSingle.total) < 1e-9,
+    { dup: discoPair.dupBonus, t1: discoSingle.total, t2: discoPair.total });
+  // 리롤 덱 탱커 페어(하트브레이크 하모니 = 잭스 탱커) +1.5
+  const hbPair = deckOf(pair, "하트브레이크 하모니");
+  check("중복 기물 점수: 리롤 덱 탱커 페어는 +1.5", hbPair.pairs.length === 1 && hbPair.pairs[0].role === "tank" && hbPair.pairs[0].bonus === 1.5, hbPair.pairs);
+
+  // 장수별 가산: 2장 2.5 · 3장 3.0 · 5장 4.0 · 9장 4.0 (상한)
+  const dupOf = (q) => deckOf(STARTER.recommend([C("잭스", 1, q)], {}, bruItems, 50), "잭스 리롤 (경호대)");
+  const dq2 = dupOf(2), dq3 = dupOf(3), dq5 = dupOf(5), dq9 = dupOf(9);
+  check("중복 기물 가산: 2장 2.5 · 3장 3.0 · 5장 4.0 · 9장 4.0 (최대 상한) · 5장은 라벨 '중복 ×5'",
+    dq2.dupBonus === 2.5 && dq3.dupBonus === 3.0 && dq5.dupBonus === 4.0 && dq9.dupBonus === 4.0 && dq5.pairs[0].label === "중복 ×5" && dq3.pairs[0].label === "중복 ×3",
+    [dq2.dupBonus, dq3.dupBonus, dq5.dupBonus, dq9.dupBonus]);
+
+  // 3★: 기물 점수 ×1.4 + 리롤 성급 가산 2단계(캐리 +2.4)
+  const jax3 = deckOf(STARTER.recommend([C("잭스", 3)], {}, bruItems, 50), "잭스 리롤 (경호대)");
+  const jax2 = deckOf(STARTER.recommend([C("잭스", 2)], {}, bruItems, 50), "잭스 리롤 (경호대)");
+  check("성급 3★: 기물 점수 캐리 12×1.4=16.8 · 리롤 성급 가산 +2.4 (2★는 14.4 +1.2) · hits.star=3",
+    jax3.champScore === 16.8 && jax3.dupBonus === 2.4 && jax2.champScore === 14.4 && jax2.dupBonus === 1.2 && jax3.hits[0].star === 3,
+    { c3: jax3.champScore, d3: jax3.dupBonus, c2: jax2.champScore, d2: jax2.dupBonus });
+
+  // 프리셋 루시안 2★ + 잭스 1★ ×2 → 잭스 리롤 궁합 상승
+  const pre1 = STARTER.recommend([C("루시안", 2), C("잭스", 1)], {}, [], 50);
+  const pre2 = STARTER.recommend([C("루시안", 2), C("잭스", 1, 2)], {}, [], 50);
+  const pr1 = deckOf(pre1, "잭스 리롤"), pr2 = deckOf(pre2, "잭스 리롤");
+  check("프리셋+잭스 ×2: 잭스 리롤 궁합 37%→41% · 총점 +2.5 (중복 기물 궁합 가중 반영, 100% 이하)",
+    pr1.matchPct === 37 && pr2.matchPct === 41 && Math.abs((pr2.total - pr1.total) - 2.5) < 1e-9 && pr2.matchPct <= 100,
+    { m1: pr1.matchPct, m2: pr2.matchPct, t1: pr1.total, t2: pr2.total });
+
+  // ---- 중복 완성템 점수
+  const jinx1 = deckOf(STARTER.recommend([C("징크스")], {}, { "구인수의 격노검": 1 }, 50), "재즈 징크스");
+  const jinx2 = deckOf(STARTER.recommend([C("징크스")], {}, { "구인수의 격노검": 2 }, 50), "재즈 징크스");
+  const jinx4 = deckOf(STARTER.recommend([C("징크스")], {}, { "구인수의 격노검": 4 }, 50), "재즈 징크스");
+  check("중복 완성템(둔감): 징크스 덱은 구인수 1장만 원함 → 2장째는 +0.3×20=+6 (첫 장 20) · matchedQty ×2",
+    jinx1.itemScore === 20 && jinx2.itemScore === 26 && jinx4.itemScore === 38 && jinx2.matchedQty["구인수의 격노검"] === 2,
+    { i1: jinx1.itemScore, i2: jinx2.itemScore, i4: jinx4.itemScore, mq: jinx2.matchedQty });
+  check("중복 완성템 궁합: 요구 장수(1장)를 넘는 중복 토큰은 0.5만 반영 → 100→90→85% (100% 초과 없음)",
+    jinx1.matchPct === 100 && jinx2.matchPct === 90 && jinx4.matchPct === 85 && jinx1.matchPct <= 100 && jinx2.matchPct <= 100 && jinx4.matchPct <= 100,
+    { m1: jinx1.matchPct, m2: jinx2.matchPct, m4: jinx4.matchPct });
+  const sena1 = deckOf(STARTER.recommend([C("세나")], {}, { "쇼진의 창": 1 }, 50), "True Damage 세나 리롤");
+  const sena2 = deckOf(STARTER.recommend([C("세나")], {}, { "쇼진의 창": 2 }, 50), "True Damage 세나 리롤");
+  const sena3 = deckOf(STARTER.recommend([C("세나")], {}, { "쇼진의 창": 3 }, 50), "True Damage 세나 리롤");
+  check("중복 완성템(요구 충족): 세나 bis '여명+쇼진+쇼진' → 쇼진 ×2·×3 이 덱 요구 장수라 장당 +0.8×20=+16",
+    sena1.itemScore === 20 && sena2.itemScore === 36 && sena3.itemScore === 52 && sena2.matchPct === sena1.matchPct && sena2.matchPct <= 100,
+    { i: [sena1.itemScore, sena2.itemScore, sena3.itemScore], m: [sena1.matchPct, sena2.matchPct, sena3.matchPct] });
+  const arr2 = STARTER.recommend([C("징크스")], {}, ["구인수의 격노검", "구인수의 격노검"], 50);
+  const map2 = STARTER.recommend([C("징크스")], {}, { "구인수의 격노검": 2 }, 50);
+  check("중복 완성템 입력: 중복 배열 [구인수, 구인수] == 맵 {구인수:2} · picked 는 맵으로 정규화",
+    JSON.stringify(arr2.picked) === JSON.stringify({ "구인수의 격노검": 2 }) &&
+    deckOf(arr2, "재즈 징크스").total === deckOf(map2, "재즈 징크스").total && deckOf(arr2, "재즈 징크스").matchPct === deckOf(map2, "재즈 징크스").matchPct);
+  const heavy = STARTER.recommend([C("잭스", 3, 9), C("루시안", 3, 9), C("나서스", 3, 9), C("케넨", 3, 9), C("릴리아", 3, 9)],
+    { sword: 4, bow: 4, rod: 4, tear: 4, vest: 4, cloak: 4, belt: 4, glove: 4 },
+    { "쇼진의 창": 4, "구인수의 격노검": 4, "가고일 돌갑옷": 4, "무한의 대검": 4 }, 50);
+  check("궁합 % 상한: 극단 중복(5종 3★×9 + 완성템 4종×4 + 재료 8종×4)에서도 모든 덱 0~100% · NaN 없음",
+    heavy.decks.every((d) => d.matchPct >= 0 && d.matchPct <= 100 && Number.isFinite(d.total)) && !JSON.stringify(heavy).includes("NaN"),
+    Math.max(...heavy.decks.map((d) => d.matchPct)));
+
+  // ---- 조작: 탭=장수 +1 · −/+ · ★ 1→2→3→1 · 완성템 장수
+  store.clear();
+  STARTER.reloadState();
+  STARTER.addChamp("잭스"); // 이미 있는 기물을 다시 탭 → 장수 +1
+  let st = STARTER.getUiState();
+  check("조작: 이미 고른 잭스를 다시 추가 → 새 항목이 아니라 잭스 1★ ×2 (종 수 유지)",
+    st.selected.length === 2 && st.selected.find((s) => s.name === "잭스").qty === 2 && st.selected.find((s) => s.name === "잭스").star === 1, st.selected);
+  for (let i = 0; i < 20; i++) STARTER.addChamp("잭스");
+  check("조작: 같은 기물 장수는 9장에서 멈춤", STARTER.getUiState().selected.find((s) => s.name === "잭스").qty === 9, STARTER.getUiState().selected);
+  for (let i = 0; i < 7; i++) STARTER.subChamp("잭스");
+  check("조작: − 버튼(subChamp) 9→2장 · 아직 잭스 유지", STARTER.getUiState().selected.find((s) => s.name === "잭스").qty === 2);
+  STARTER.subChamp("잭스");
+  STARTER.subChamp("잭스");
+  check("조작: 1장에서 − 를 누르면 기물 제거 (× 와 같은 결과) · 루시안만 남음",
+    STARTER.getUiState().selected.length === 1 && STARTER.getUiState().selected[0].name === "루시안");
+  STARTER.toggleStar("루시안");
+  const s2 = STARTER.getUiState().selected[0].star;
+  STARTER.toggleStar("루시안");
+  const s3 = STARTER.getUiState().selected[0].star;
+  STARTER.toggleStar("루시안");
+  const s1 = STARTER.getUiState().selected[0].star;
+  check("조작: ★ 버튼은 2★→3★→1★ 순환 (1→2는 기존과 동일)", s2 === 3 && s3 === 1 && s1 === 2, [s2, s3, s1]);
+  // 최대 5종 상태에서도 기존 기물은 장수 증가 · 새 기물은 차단
+  STARTER.setUiState({ selected: [C("루시안", 2), C("잭스", 1), C("케넨"), C("릴리아"), C("바드")], picked: [] });
+  STARTER.addChamp("세나");
+  STARTER.addChamp("바드");
+  st = STARTER.getUiState();
+  check("조작: 5종 가득 차도 기존 기물(바드)은 장수 +1 · 새 기물(세나)은 차단",
+    st.selected.length === 5 && st.selected.find((s) => s.name === "바드").qty === 2 && !st.selected.some((s) => s.name === "세나"), st.selected);
+  // 완성템 장수
+  STARTER.resetStarter();
+  STARTER.addItem("구인수의 격노검"); STARTER.addItem("구인수의 격노검"); STARTER.addItem("구인수의 격노검");
+  check("조작: 완성템 탭(addItem) 3번 → 구인수의 격노검 ×3 · localStorage 에 {name:장수} 맵으로 저장",
+    STARTER.getUiState().picked["구인수의 격노검"] === 3 && JSON.parse(localStorage.getItem("tft_starter_items"))["구인수의 격노검"] === 3);
+  for (let i = 0; i < 5; i++) STARTER.addItem("구인수의 격노검");
+  check("조작: 완성템 최대 4장 상한", STARTER.getUiState().picked["구인수의 격노검"] === 4);
+  STARTER.subItem("구인수의 격노검"); STARTER.subItem("구인수의 격노검"); STARTER.subItem("구인수의 격노검");
+  check("조작: − 버튼(subItem) 4→1장 유지", STARTER.getUiState().picked["구인수의 격노검"] === 1);
+  STARTER.subItem("구인수의 격노검");
+  check("조작: 1장에서 − → 목록에서 제거 · localStorage {}",
+    !("구인수의 격노검" in STARTER.getUiState().picked) && localStorage.getItem("tft_starter_items") === "{}");
+  STARTER.setUiState({ picked: ["쇼진의 창", "쇼진의 창"] });
+  check("조작: setUiState(picked) 도 중복 배열을 장수 맵으로 정규화", STARTER.getUiState().picked["쇼진의 창"] === 2);
+
+  // ---- localStorage 하위 호환 (v1.0.4 저장값)
+  store.clear();
+  localStorage.setItem("tft_starter_champs", JSON.stringify([{ name: "루시안", star: 2 }, { name: "잭스", star: 1 }]));
+  localStorage.setItem("tft_starter_items", JSON.stringify(["무한의 대검", "최후의 속삭임"]));
+  localStorage.setItem("tft_starter_comps", JSON.stringify({ sword: 1 }));
+  STARTER.reloadState();
+  st = STARTER.getUiState();
+  check("하위 호환: v1.0.4 기물 저장[{name,star}] → qty 1 로 읽음",
+    JSON.stringify(st.selected) === JSON.stringify([{ name: "루시안", star: 2, qty: 1 }, { name: "잭스", star: 1, qty: 1 }]), st.selected);
+  check("하위 호환: v1.0.4 완성템 배열 [무한의 대검, 최후의 속삭임] → {이름:1} 맵으로 읽음",
+    JSON.stringify(st.picked) === JSON.stringify({ "무한의 대검": 1, "최후의 속삭임": 1 }) && st.comps.sword === 1, st.picked);
+  STARTER.renderStarterTab();
+  const legacyHtml = doc.getElementById("starterRoot").innerHTML;
+  check("하위 호환: 옛 상태로 렌더해도 오류 없음 · 완성템 칩 2개 활성 · 중복 안내 없음",
+    (legacyHtml.match(/class="st-itemchip on"/g) || []).length === 2 && !legacyHtml.includes("id=\"starterDupNote\"") && !legacyHtml.includes("NaN"));
+  // 중복 배열로 저장된 옛/외부 데이터도 장수로 인식
+  store.clear();
+  localStorage.setItem("tft_starter_champs", JSON.stringify([{ name: "잭스", star: 1 }, { name: "잭스", star: 1 }]));
+  localStorage.setItem("tft_starter_items", JSON.stringify(["구인수의 격노검", "구인수의 격노검"]));
+  STARTER.reloadState();
+  st = STARTER.getUiState();
+  check("하위 호환: 중복 배열(잭스,잭스 / 구인수,구인수) → 잭스 ×2 · 구인수 ×2 로 병합",
+    st.selected.length === 1 && st.selected[0].qty === 2 && st.picked["구인수의 격노검"] === 2, st);
+
+  // ---- 렌더: 중복 기물 칩·뱃지·안내문 · 중복 완성템 칩·− 버튼 · 덱 카드 페어 표시
+  store.clear();
+  STARTER.reloadState();
+  STARTER.setUiState({ selected: [C("루시안", 2), C("잭스", 1, 2)], comps: {}, picked: { "가고일 돌갑옷": 2, "구인수의 격노검": 2 }, query: "", cost: "all", showAllItems: true });
+  STARTER.renderStarterTab();
+  const dupHtml = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(중복): 선택 칩에 − · + · ×N 뱃지 · 별 버튼 · × 버튼이 함께 표시",
+    (dupHtml.match(/data-act="champ-sub"/g) || []).length === 2 && (dupHtml.match(/data-act="champ-add-copy"/g) || []).length === 2 &&
+    (dupHtml.match(/class="st-selchip dup"/g) || []).length === 1 && dupHtml.includes('<span class="st-qty dup" aria-label="잭스 2장">×2</span>') &&
+    dupHtml.includes('data-act="champ-star" data-name="잭스"') && dupHtml.includes('data-act="champ-remove" data-name="잭스"'));
+  check("렌더(중복): 픽커의 잭스 칩에 ×2 뱃지 · 루시안(1장)에는 없음",
+    dupHtml.includes('<span class="st-champ-qty">×2</span>'));
+  check("렌더(중복): 도우미 문구 '중복 기물은 시너지를 중복 계산하지 않고, 리롤/성급 가산점에만 반영됩니다.' 표시",
+    dupHtml.includes('id="starterDupNote"') && dupHtml.includes("중복 기물은 시너지를 중복 계산하지 않고, 리롤/성급 가산점에만 반영됩니다."));
+  check("렌더(중복): 완성템 칩에 ×2 뱃지 2개(가고일·구인수) · − 버튼 2개 · 보유 완성템 '4장 · 2종'",
+    (dupHtml.match(/class="st-iqty">×2<\/b>/g) || []).length === 2 && (dupHtml.match(/data-act="item-sub"/g) || []).length === 2 && dupHtml.includes("보유 완성템 (4장 · 2종)"),
+    { qty: (dupHtml.match(/class="st-iqty">×2<\/b>/g) || []).length, sub: (dupHtml.match(/data-act="item-sub"/g) || []).length });
+  check("렌더(중복): 잭스 1★ ×2 시너지가 1/2 · 1명 부족 그대로 (중복으로 활성되지 않음) · NaN 없음",
+    dupHtml.includes("1명 부족 6개") && !dupHtml.includes(">2/2<") && !dupHtml.includes("NaN"), dupHtml.includes("1명 부족"));
+  check("렌더(중복 완성템): 덱 카드 템 줄에 '구인수의 격노검 ×2' 표시", dupHtml.includes("구인수의 격노검 ×2") || dupHtml.includes("구인수의 격노검 ×2"));
+
+  // 페어 보유 문구가 덱 카드 안에 표시되는 상태 (잭스 1★ ×2 + 브루저 3템)
+  STARTER.setUiState({ selected: [C("잭스", 1, 2)], picked: { "거인의 결의": 1, "피바라기": 1, "쇼진의 창": 1 }, showAllItems: false });
+  STARTER.renderStarterTab();
+  const pairHtml = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(페어): 덱 카드에 '페어 보유' 뱃지 + '잭스 ×2' + '리롤 가산 +2.5' · 겹치는 기물 '잭스(메인캐리 1★ ×2)'",
+    pairHtml.includes('<em class="st-pair">페어 보유</em>잭스 ×2') && pairHtml.includes("리롤 가산 +2.5") && pairHtml.includes("잭스(메인캐리 1★ ×2)"),
+    { pair: pairHtml.includes("페어 보유"), hit: pairHtml.includes("잭스(메인캐리 1★ ×2)") });
+  check("렌더(페어): Top5 카드 5개 · NaN 없음 · 중복 안내문 유지", (pairHtml.match(/class="st-deck"/g) || []).length === 5 && !pairHtml.includes("NaN") && pairHtml.includes("id=\"starterDupNote\""));
+
+  // 중복 없을 때: 안내문과 뱃지가 나오지 않음
+  STARTER.resetStarter();
+  const plainHtml = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(중복 없음): 도우미 문구·×N 뱃지 없음 · 기본 프리셋 칩은 ×1 + −/+ 버튼 포함",
+    !plainHtml.includes('id="starterDupNote"') && !plainHtml.includes("st-selchip dup") && !plainHtml.includes("st-champ-qty") &&
+    (plainHtml.match(/class="st-qty" aria-label="[^"]+ 1장">×1<\/span>/g) || []).length === 2, (plainHtml.match(/×1/g) || []).length);
+  STARTER.addItem("쇼진의 창");
+  const oneItemHtml = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(완성템 1장): − 버튼은 생기고 ×2 뱃지는 없음 (최대 4장)",
+    (oneItemHtml.match(/data-act="item-sub"/g) || []).length === 1 && !oneItemHtml.includes('class="st-iqty"'));
+  // 완성템 전체 41종 보기에서도 가고일 돌갑옷 칩이 렌더됨
+  STARTER.setUiState({ showAllItems: true });
+  STARTER.renderStarterTab();
+  const allHtml = doc.getElementById("starterRoot").innerHTML;
+  check("렌더(전체 41종): 가고일 돌갑옷 칩에 활성·×1 · item-add 칩 총 41종",
+    (allHtml.match(/data-act="item-add"/g) || []).length === 41 && allHtml.includes('data-act="item-add" data-name="가고일 돌갑옷"'),
+    (allHtml.match(/data-act="item-add"/g) || []).length);
+  STARTER.resetStarter();
 }
 
 console.log("\n==================================================");

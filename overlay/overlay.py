@@ -42,7 +42,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 APP_NAME = "TFT Coach Overlay"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 PATCH = "19.2b"
 LIVE_URL = "https://127.0.0.1:2999/liveclientdata/allgamedata"
 POLL_INTERVAL = 2.0
@@ -670,7 +670,15 @@ STARTER_TIER_ORDER = {"OP": 0, "S": 1, "A": 2, "B": 3, "C": 4, "X": 5}
 STARTER_TIER_LABEL = {"OP": "OP", "S": "S", "A": "A", "B": "B", "C": "C", "X": "주의"}
 STARTER_ROLE_KO = {"carry": "메인캐리", "tank": "탱커", "sub": "서브", "sup": "서포터"}
 STARTER_MAX_CHAMPS = 5
+STARTER_MAX_COPIES = 9       # 같은 기물 최대 장수 (5종 제한과 별개 — 페어가 다른 기물 자리를 막지 않는다)
+STARTER_MAX_ITEM_QTY = 4     # 완성템 한 종당 최대 장수 (기본 재료와 같은 0~4)
 STARTER_MAX_COMPS = 4
+# 리롤 덱 한정 중복(페어·성급) 가산표 — starter.js REROLL_BONUS 와 동일
+STARTER_REROLL_BONUS = {
+    "carry": {"star": 1.2, "pair": 2.5, "step": 0.5, "cap": 4.0},
+    "tank": {"star": 0.6, "pair": 1.5, "step": 0.3, "cap": 2.4},
+    "sub": {"star": 0.3, "pair": 0.8, "step": 0.2, "cap": 1.4},
+}
 STARTER_AD_ITEMS = set([
     "무한의 대검", "최후의 속삭임", "거인 학살자", "죽음의 검", "쇼진의 창", "피바라기",
     "스테락의 도전", "밤의 끝자락", "크라켄의 분노", "구인수의 격노검", "타격대의 철퇴",
@@ -737,6 +745,42 @@ def starter_profile(comp, by_name, tips, item_names):
     return prof
 
 
+def starter_demand(comp, by_name, tips, item_names):
+    """덱이 그 완성템을 몇 장까지 원하는지 (기물 1명 기준 최대 요구 장수 · items 목록과 bis 문구의 반복 횟수)."""
+    dem = {}
+    for b in starter_board_champs(comp):
+        ch = by_name.get(b["name"])
+        if not ch:
+            continue
+        counts, bcnt = {}, {}
+        for it in (ch.get("items") or []):
+            it = STARTER_ITEM_ALIAS.get(it, it)
+            if it in item_names:
+                counts[it] = counts.get(it, 0) + 1
+        tip = tips.get(b["name"]) or {}
+        bis = tip.get("bis") or ""
+        if bis:
+            for tok in re.split(r"[·+/(),>\s]+", str(bis)):
+                tok = tok.strip()
+                if not tok:
+                    continue
+                num = 1
+                mm = re.match(r"^(\d+)(.+)$", tok)
+                if mm:
+                    num = int(mm.group(1)) or 1
+                    tok = mm.group(2)
+                tok = STARTER_ITEM_ALIAS.get(tok, tok)
+                if tok in item_names:
+                    bcnt[tok] = bcnt.get(tok, 0) + num
+        for name in list(counts.keys()) + [k for k in bcnt.keys() if k not in counts]:
+            n = max(counts.get(name, 0), bcnt.get(name, 0))
+            if n > dem.get(name, 0):
+                dem[name] = n
+    for name in list(dem.keys()):
+        dem[name] = max(1, min(STARTER_MAX_ITEM_QTY, dem[name]))
+    return dem
+
+
 def starter_ctx(data):
     champs = data.get("CHAMPIONS") or []
     by_name = {c.get("name"): c for c in champs}
@@ -767,24 +811,80 @@ def starter_ctx(data):
         "item_names": item_names,
         "all_items": all_items,
         "profiles": [starter_profile(c, by_name, tips, item_names) for c in comps],
+        "demands": [starter_demand(c, by_name, tips, item_names) for c in comps],
     }
 
 
+def _starter_norm_star(v):
+    try:
+        n = int(float(v))
+    except Exception:
+        n = 1
+    return 3 if n >= 3 else (2 if n == 2 else 1)
+
+
+def _starter_norm_qty(v, cap=STARTER_MAX_COPIES):
+    try:
+        n = int(float(v))
+    except Exception:
+        n = 1
+    if n <= 0:
+        n = 1
+    return min(cap, n)
+
+
 def starter_normalize_selected(sel):
-    out, seen = [], set()
+    """[{name, star:1~3, qty:1~9}] — 같은 이름은 qty 를 합치고 별 등급은 큰 쪽 유지 (starter.js 와 동일)."""
+    out, idx = [], {}
     for s in (sel or []):
         if isinstance(s, dict):
             name = s.get("name") or ""
-            star = 2 if int(s.get("star") or 1) == 2 else 1
+            star = _starter_norm_star(s.get("star", 1))
+            qty = _starter_norm_qty(s.get("qty", 1))
         else:
             name = str(s or "")
             star = 1
-        if not name or name in seen:
+            qty = 1
+        if not name:
+            continue
+        if name in idx:
+            cur = out[idx[name]]
+            cur["qty"] = min(STARTER_MAX_COPIES, cur["qty"] + qty)
+            if star > cur["star"]:
+                cur["star"] = star
             continue
         if len(out) >= STARTER_MAX_CHAMPS:
-            break
-        seen.add(name)
-        out.append({"name": name, "star": star})
+            continue
+        idx[name] = len(out)
+        out.append({"name": name, "star": star, "qty": qty})
+    return out
+
+
+def starter_normalize_picked(picked):
+    """완성템 {name: qty 1~4} — 옛 배열(["무한의 대검", ...]) 과 중복 배열 모두 읽는다."""
+    out = {}
+
+    def put(name, q):
+        if not name:
+            return
+        try:
+            n = int(float(q))
+        except Exception:
+            n = 0
+        n = max(0, min(STARTER_MAX_ITEM_QTY, n))
+        if n <= 0:
+            return
+        out[name] = min(STARTER_MAX_ITEM_QTY, out.get(name, 0) + n)
+
+    if isinstance(picked, (list, tuple)):
+        for x in picked:
+            if isinstance(x, str):
+                put(x, 1)
+            elif isinstance(x, dict) and x.get("name"):
+                put(x.get("name"), 1 if x.get("qty") is None else x.get("qty"))
+    elif isinstance(picked, dict):
+        for k, v in picked.items():
+            put(k, v)
     return out
 
 
@@ -802,6 +902,7 @@ def starter_normalize_comps(cc):
 
 
 def starter_calc_traits(selected, data, ctx=None):
+    """시너지는 '이름당 1회'만 센다 — 잭스 1★ ×2 이어도 경호대·EDM·신속타격대는 각각 1 (실제 TFT 규칙)."""
     c = ctx or starter_ctx(data)
     sel = starter_normalize_selected(selected)
     counts, src = {}, {}
@@ -902,10 +1003,10 @@ def starter_best_holders(item_name, selected, data, ctx=None):
                     bis = True
         role = str(ch.get("role") or "")
         role_fit = (is_tank and "탱커" in role) or (is_ad and "공격력" in role) or (is_ap and "주문력" in role)
-        score = (6.0 if bis else 0.0) + (2.0 if role_fit else 0.0) + (1.2 if s["star"] == 2 else 0.0)
+        score = (6.0 if bis else 0.0) + (2.0 if role_fit else 0.0) + (1.2 * (s["star"] - 1) if s["star"] > 1 else 0.0)
         if not bis and not role_fit:
             score += 0.3
-        out.append({"name": s["name"], "star": s["star"],
+        out.append({"name": s["name"], "star": s["star"], "qty": s.get("qty", 1),
                     "why": "BiS" if bis else ("역할 적합" if role_fit else "홀더"), "score": score})
     out.sort(key=lambda h: (-h["score"], h["name"]))
     return out[:2]
@@ -933,22 +1034,57 @@ def starter_craftable_slams(comp_counts, selected, data, ctx=None):
     return out
 
 
+def _starter_reroll_bucket(role):
+    return "carry" if role == "carry" else ("tank" if role == "tank" else "sub")
+
+
+def _starter_copy_weight(qty):
+    """중복 장수의 완만한 가중 (1장 1.0 · 2장 1.35 · 3장 1.70 · ··· 최대 5장분 2.4)."""
+    try:
+        q = int(qty)
+    except Exception:
+        q = 1
+    return 1.0 + 0.35 * min(max(0, q - 1), 4)
+
+
+def _starter_star_weight(star):
+    return 1.0 if star >= 2 else 0.8
+
+
 def starter_score_comp(comp, idx, sel, cc, picked, c):
     prof = c["profiles"][idx]
+    demands = c.get("demands") or []
+    demand = demands[idx] if idx < len(demands) else {}
     sel_map = {s["name"]: s for s in sel}
     bc = starter_board_champs(comp)
+    is_reroll = comp.get("style") == "리롤"
 
-    # 1) 기물 일치: 캐리 12 · 탱커 8 · 서브/서포터 6 (2★ ×1.2)
+    # 1) 기물 일치: 캐리 12 · 탱커 8 · 서브/서포터 6 (1★ ×1.0 · 2★ ×1.2 · 3★ ×1.4)
+    #    + 리롤 덱 한정 중복 가산: 성급(2★·3★) + 같은 기물 2장 이상(페어 보유·중복 ×N)
     champ_score = 0.0
+    dup_bonus = 0.0
     hits = []
+    pairs = []
     for b in bc:
         s = sel_map.get(b["name"])
         if not s:
             continue
+        qty = int(s.get("qty") or 1)
         base = 12.0 if b["role"] == "carry" else (8.0 if b["role"] == "tank" else 6.0)
-        champ_score += base * (1.2 if s["star"] == 2 else 1.0)
-        hits.append({"name": b["name"], "role": b["role"], "star": s["star"],
+        champ_score += base * (1.0 + 0.2 * (s["star"] - 1))
+        hits.append({"name": b["name"], "role": b["role"], "star": s["star"], "qty": qty,
                      "cost": int((c["by_name"].get(b["name"]) or {}).get("cost") or 0)})
+        if is_reroll:
+            rb = STARTER_REROLL_BONUS[_starter_reroll_bucket(b["role"])]
+            star_bonus = rb["star"] * (s["star"] - 1) if s["star"] > 1 else 0.0
+            pair_bonus = min(rb["cap"], rb["pair"] + rb["step"] * max(0, qty - 2)) if qty >= 2 else 0.0
+            dup_bonus += star_bonus + pair_bonus
+            if qty >= 2:
+                pairs.append({
+                    "name": b["name"], "qty": qty, "star": s["star"], "role": b["role"],
+                    "bonus": _js_round(star_bonus + pair_bonus, 2),
+                    "label": "페어 보유" if qty == 2 else "중복 ×%d" % qty,
+                })
 
     comp_traits = {}
     for b in bc:
@@ -959,6 +1095,7 @@ def starter_score_comp(comp, idx, sel, cc, picked, c):
             if t in c["unique_traits"] or t not in c["trait_min"]:
                 continue
             comp_traits[t] = comp_traits.get(t, 0) + 1
+    # 선택 기물의 시너지 (이름당 1회 — 중복 장수는 시너지에 반영하지 않는다. 2 잭스도 경호대 1)
     sel_traits = {}
     for s in sel:
         ch = c["by_name"].get(s["name"])
@@ -982,35 +1119,53 @@ def starter_score_comp(comp, idx, sel, cc, picked, c):
             trait_score += 1.5
             shared_inc.append(t)
 
-    # 3) 템 궁합
-    owned = {n for n in picked if n in c["item_names"]}
+    # 3) 템 궁합 — 보유 완성템은 장수(qty)까지 반영
+    #    첫 장 w×20 · 중복 장은 덱이 그 장수만큼 요구하면 w×20×0.8, 요구하지 않으면 w×20×0.3
+    pk = starter_normalize_picked(picked)
+    owned = {n: q for n, q in pk.items() if n in c["item_names"]}
     craft = starter_craftable_names(cc, None, c)
     item_score = 0.0
     matched = []
+    matched_qty = {}
     for it, w in prof.items():
-        if it in owned:
+        q = owned.get(it, 0)
+        if q > 0:
             item_score += w * 20.0
             matched.append(it)
+            matched_qty[it] = q
+            dm = int(demand.get(it) or 1)
+            for k in range(2, q + 1):
+                item_score += w * 20.0 * (0.8 if dm >= k else 0.3)
         elif it in craft:
             item_score += w * 17.0
             matched.append(it)
+            matched_qty[it] = 1
         elif it in c["recipes"]:
             a, b = c["recipes"][it]
             have = (1 if cc.get(a, 0) > 0 else 0) + (1 if (cc.get(a, 0) > 1 if a == b else cc.get(b, 0) > 0) else 0)
             if have:
                 item_score += w * 20.0 * 0.35 * (have / 2.0)
-    tokens = [("item", n) for n in picked if n in c["item_names"]]
+    # 궁합 %: 보유 완성템 1.0(장수만큼 토큰 · 덱 요구 장수를 넘는 장은 0.5) · 재료 0.6 토큰이 덱 프로필에 걸리는 비율 → 항상 0~1
+    tokens = []
+    for n, q in owned.items():
+        for k in range(1, q + 1):
+            tokens.append(("item", n, k))
     for cid, cnt in cc.items():
         for _ in range(cnt):
-            tokens.append(("comp", cid))
+            tokens.append(("comp", cid, 1))
     match_tok = 0.0
     total_tok = 0.0
-    for kind, key in tokens:
+    for kind, key, kk in tokens:
         wt = 1.0 if kind == "item" else 0.6
         total_tok += wt
         if kind == "item":
-            if key in prof:
+            if key not in prof:
+                continue
+            if kk <= 1:
                 match_tok += wt
+            else:
+                dm2 = int(demand.get(key) or 1)
+                match_tok += wt * (1.0 if dm2 >= kk else 0.5)
         else:
             hit = False
             for it in prof:
@@ -1021,10 +1176,9 @@ def starter_score_comp(comp, idx, sel, cc, picked, c):
                 match_tok += wt
     item_ratio = (match_tok / total_tok) if total_tok else 0.0
 
-    def cw(st):
-        return 1.0 if st == 2 else 0.8
-    denom = sum(cw(s["star"]) for s in sel)
-    hit_w = sum(cw(h["star"]) for h in hits)
+    # 기물 궁합 비율: 중복 장수는 완만한 가중(copyWeight)으로만 반영 → hit_w/denom 은 항상 0~1
+    denom = sum(_starter_star_weight(s["star"]) * _starter_copy_weight(s.get("qty", 1)) for s in sel)
+    hit_w = sum(_starter_star_weight(h["star"]) * _starter_copy_weight(h.get("qty", 1)) for h in hits)
     champ_ratio = (hit_w / denom) if sel else 0.0
     tr_sum = 0.0
     for t in sel_traits:
@@ -1049,7 +1203,7 @@ def starter_score_comp(comp, idx, sel, cc, picked, c):
     avg = comp.get("avg") if isinstance(comp.get("avg"), (int, float)) else None
     if avg is not None:
         tier_score += (4.5 - avg) * 3.0
-    total = champ_score + trait_score + item_score + tier_score
+    total = champ_score + dup_bonus + trait_score + item_score + tier_score
 
     matched.sort(key=lambda it: (-prof.get(it, 0), it))
     missing = [it for it in prof if prof[it] >= 0.9 and it not in owned and it not in craft]
@@ -1060,15 +1214,16 @@ def starter_score_comp(comp, idx, sel, cc, picked, c):
     return {
         "idx": idx, "name": comp.get("name", ""), "tier": tier,
         "tier_label": STARTER_TIER_LABEL.get(tier, tier),
-        "total": total, "match_pct": _js_round(match_pct, 0),
-        "champ_score": champ_score, "trait_score": trait_score,
-        "item_score": item_score, "tier_score": tier_score,
+        "total": _js_round(total, 2), "match_pct": _js_round(match_pct, 0),
+        "champ_score": _js_round(champ_score, 1), "dup_bonus": _js_round(dup_bonus, 1),
+        "trait_score": _js_round(trait_score, 1),
+        "item_score": _js_round(item_score, 1), "tier_score": _js_round(tier_score, 1),
         "avg": avg, "top4": comp.get("top4") if isinstance(comp.get("top4"), (int, float)) else None,
         "style": comp.get("style", ""), "default_level": str(comp.get("defaultLevel", "") or ""),
         "tg_rank": comp.get("tgRank"), "tg_diff_ko": comp.get("tgDiffKo", ""),
         "source": comp.get("source", ""), "desc": comp.get("desc", ""), "pos_tip": comp.get("posTip", ""),
-        "hits": hits, "shared_active": shared_active, "shared_inc": shared_inc,
-        "matched": matched, "missing": missing, "carry_items": carry_items,
+        "hits": hits, "pairs": pairs, "shared_active": shared_active, "shared_inc": shared_inc,
+        "matched": matched, "matched_qty": matched_qty, "missing": missing, "carry_items": carry_items,
         "has_items": has_items, "board": bc,
     }
 
@@ -1115,10 +1270,11 @@ def starter_tip(deck, selected, data, ctx=None):
     first_item = deck["matched"][0] if deck.get("matched") else (deck["carry_items"][0] if deck.get("carry_items") else "핵심템")
     level_txt = (deck.get("default_level", "") + "렙") if deck.get("default_level") else ""
     nxt = "·".join(next_buys) if next_buys else "보드 채우기"
-    if carry_hit and carry_hit["star"] == 2:
-        head = "%s 2★가 이미 메인 캐리 — %s 주고 %s까지 %s" % (carry_hit["name"], first_item, nxt, level_txt or "운영")
+    if carry_hit and carry_hit["star"] >= 2:
+        head = "%s %d★가 이미 메인 캐리 — %s 주고 %s까지 %s" % (carry_hit["name"], carry_hit["star"], first_item, nxt, level_txt or "운영")
     elif carry_hit:
-        head = "%s 2성 먼저 뽑고 %s 장착 → %s 추가" % (carry_hit["name"], first_item, nxt)
+        pair_head = " 페어 보유 —" if int(carry_hit.get("qty") or 1) >= 2 else ""
+        head = "%s%s 2성 먼저 뽑고 %s 장착 → %s 추가" % (carry_hit["name"], pair_head, first_item, nxt)
     elif other_hit:
         head = "%s %d★은 %s·아이템 홀더로 두고 %s에게 %s 넘기는 전환" % (
             other_hit["name"], other_hit["star"], STARTER_ROLE_KO.get(other_hit["role"], "서브"), carry_name, first_item)
@@ -1137,7 +1293,8 @@ def starter_recommend(selected, comp_counts, picked_items, data, top_n=5, ctx=No
     c = ctx or starter_ctx(data)
     sel = starter_normalize_selected(selected)
     cc = starter_normalize_comps(comp_counts)
-    picked = [n for n in (picked_items or []) if n in c["item_names"]]
+    pk = starter_normalize_picked(picked_items)
+    picked = {n: q for n, q in pk.items() if n in c["item_names"]}
     rows = [starter_score_comp(comp, i, sel, cc, picked, c) for i, comp in enumerate(c["comps"])]
     rows.sort(key=lambda r: (
         -r["total"],
@@ -5670,15 +5827,13 @@ class OverlayApp:
         # 저장된 기물이 도감에 없으면 무시
         sel = [x for x in sel if x["name"] in c["by_name"]]
         if not sel:
-            sel = starter_normalize_selected([{"name": "루시안", "star": 2}, {"name": "잭스", "star": 1}])
+            sel = starter_normalize_selected([{"name": "루시안", "star": 2, "qty": 1}, {"name": "잭스", "star": 1, "qty": 1}])
         raw_comps = saved.get("comps") if isinstance(saved, dict) else None
         comps = starter_normalize_comps(raw_comps if isinstance(raw_comps, dict) else None)
-        picked = []
+        # 예전 저장 형식(이름 배열)과 새 형식({name: 장수}) 둘 다 읽는다
         raw_picked = saved.get("picked") if isinstance(saved, dict) else None
-        if isinstance(raw_picked, list):
-            for n in raw_picked:
-                if isinstance(n, str) and n in c["item_names"] and n not in picked:
-                    picked.append(n)
+        pk = starter_normalize_picked(raw_picked if raw_picked is not None else [])
+        picked = {n: q for n, q in pk.items() if n in c["item_names"]}
         self.starter_selected = sel
         self.starter_comps = comps
         self.starter_picked = picked
@@ -5694,15 +5849,15 @@ class OverlayApp:
 
     def apply_starter_preset(self):
         self._ensure_starter_state()
-        self.starter_selected = [{"name": "루시안", "star": 2}, {"name": "잭스", "star": 1}]
+        self.starter_selected = [{"name": "루시안", "star": 2, "qty": 1}, {"name": "잭스", "star": 1, "qty": 1}]
         self._starter_save()
         self._render_starter()
 
     def reset_starter(self):
         self._ensure_starter_state()
-        self.starter_selected = [{"name": "루시안", "star": 2}, {"name": "잭스", "star": 1}]
+        self.starter_selected = [{"name": "루시안", "star": 2, "qty": 1}, {"name": "잭스", "star": 1, "qty": 1}]
         self.starter_comps = {}
-        self.starter_picked = []
+        self.starter_picked = {}
         self.starter_query = ""
         self.starter_cost = "all"
         self.starter_show_all = False
@@ -5715,26 +5870,47 @@ class OverlayApp:
         self._render_starter()
 
     def _starter_add_champ(self, name):
+        """기물 추가 · 이미 고른 기물이면 같은 기물 장수(qty) +1 (최대 9장 · 5종 제한과 별개)."""
         self._ensure_starter_state()
         if not name or not (self.data.get("CHAMPIONS") and any(c.get("name") == name for c in self.data.get("CHAMPIONS", []))):
             return
-        if any(s["name"] == name for s in self.starter_selected):
-            return
+        for s in self.starter_selected:
+            if s["name"] == name:
+                s["qty"] = min(STARTER_MAX_COPIES, int(s.get("qty") or 1) + 1)
+                self._starter_save()
+                self._render_starter()
+                return
         if len(self.starter_selected) >= STARTER_MAX_CHAMPS:
             return
-        self.starter_selected.append({"name": name, "star": 1})
+        self.starter_selected.append({"name": name, "star": 1, "qty": 1})
+        self._starter_save()
+        self._render_starter()
+
+    def _starter_sub_champ(self, name):
+        """− 버튼: 장수 2장 이상이면 1장 빼기, 1장일 때는 기물 빼기."""
+        self._ensure_starter_state()
+        for i, s in enumerate(self.starter_selected):
+            if s["name"] == name:
+                if int(s.get("qty") or 1) > 1:
+                    s["qty"] = int(s["qty"]) - 1
+                else:
+                    self.starter_selected.pop(i)
+                break
+        self._starter_save()
+        self._render_starter()
+
+    def _starter_remove_champ(self, name):
+        self._ensure_starter_state()
+        self.starter_selected = [s for s in self.starter_selected if s["name"] != name]
         self._starter_save()
         self._render_starter()
 
     def _starter_cycle_champ(self, name):
-        """선택 칩 클릭: 1★ → 2★ → 빼기 순환."""
+        """선택 칩 클릭: 1★ → 2★ → 3★ → 1★."""
         self._ensure_starter_state()
-        for i, s in enumerate(self.starter_selected):
+        for s in self.starter_selected:
             if s["name"] == name:
-                if s["star"] == 1:
-                    s["star"] = 2
-                else:
-                    self.starter_selected.pop(i)
+                s["star"] = 2 if s.get("star", 1) == 1 else (3 if s.get("star") == 2 else 1)
                 break
         self._starter_save()
         self._render_starter()
@@ -5758,14 +5934,27 @@ class OverlayApp:
         self._starter_save()
         self._render_starter()
 
-    def _starter_toggle_item(self, name):
+    def _starter_add_item(self, name):
+        """완성템 칩 클릭: +1 (최대 4장)."""
         self._ensure_starter_state()
         if name not in starter_ctx(self.data)["item_names"]:
             return
-        if name in self.starter_picked:
-            self.starter_picked = [n for n in self.starter_picked if n != name]
+        if not isinstance(self.starter_picked, dict):
+            self.starter_picked = starter_normalize_picked(self.starter_picked)
+        self.starter_picked[name] = min(STARTER_MAX_ITEM_QTY, int(self.starter_picked.get(name, 0)) + 1)
+        self._starter_save()
+        self._render_starter()
+
+    def _starter_sub_item(self, name):
+        """완성템 우클릭: −1 (0장이면 목록에서 뺸다)."""
+        self._ensure_starter_state()
+        if not isinstance(self.starter_picked, dict):
+            self.starter_picked = starter_normalize_picked(self.starter_picked)
+        n = int(self.starter_picked.get(name, 0)) - 1
+        if n <= 0:
+            self.starter_picked.pop(name, None)
         else:
-            self.starter_picked.append(name)
+            self.starter_picked[name] = n
         self._starter_save()
         self._render_starter()
 
@@ -5801,17 +5990,20 @@ class OverlayApp:
         FlatButton(hrow, "프리셋 루시안2★+잭스1★", self.apply_starter_preset, bg=CARD, fg=MUTED,
                    hover=CARD2, padx=8, pady=3, font=self.f_small).pack(side="right", padx=(0, 4))
 
-        desc = tk.Label(sm, text="초반 기물(1~5명)과 재료·완성템을 누르면 지금 시너지·1명 부족 시너지의 다음 기물, "
-                                 "바로 만들 초반템, 50덱 메타 기준 추천 최종 덱 Top 5를 계산합니다.",
+        desc = tk.Label(sm, text="초반 기물(1~5종 · 같은 기물을 다시 누르면 장수 +1, 최대 9장)과 재료·완성템(완성템도 장수 0~4장)을 누르면 "
+                                 "지금 시너지·1명 부족 시너지의 다음 기물, 바로 만들 초반템, 50덱 메타 기준 추천 최종 덱 Top 5를 계산합니다. "
+                                 "중복 기물은 시너지를 중복 계산하지 않고, 리롤 덱의 페어·성급 가산점에만 반영됩니다.",
                         bg=BG, fg=MUTED, font=self.f_small, justify="left", anchor="w")
         desc.pack(fill="x", padx=(0, 6), pady=(4, 4))
         self._wrap_pair(desc, sm, 12)
 
-        # 1) 선택 기물 (칩 클릭: 1★ → 2★ → 빼기)
-        tk.Label(sm, text="1 · 초반 기물  (칩 클릭: 1★→2★→빼기 · 최대 5명)", bg=BG, fg=TEXT, font=self.f_bold,
+        # 1) 선택 기물 (칩 클릭: 1★ → 2★ → 3★ · −/+ 장수 · × 빼기)
+        tk.Label(sm, text="1 · 초반 기물  (칩 클릭: 1★→2★→3★ · −/+ 장수 · × 빼기 · 최대 5종)", bg=BG, fg=TEXT, font=self.f_bold,
                  anchor="w").pack(fill="x", padx=(0, 6), pady=(4, 2))
         self.starter_sel_flow = FlowFrame(sm, bg=BG, hgap=5, vgap=5)
         self.starter_sel_flow.pack(fill="x", padx=(0, 6), pady=(0, 4))
+        self.starter_dup_lbl = tk.Label(sm, text="중복 기물은 시너지를 중복 계산하지 않고, 리롤/성급 가산점에만 반영됩니다.",
+                                        bg=BG, fg=DIM, font=self.f_tiny, justify="left", anchor="w")
 
         self.starter_search_var = tk.StringVar(master=self.root)
         self.starter_search_entry = tk.Entry(sm, textvariable=self.starter_search_var, bg=CARD, fg=TEXT,
@@ -5826,14 +6018,15 @@ class OverlayApp:
         self.starter_pick_flow.pack(fill="x", padx=(0, 6), pady=(0, 4))
 
         # 2) 재료 · 완성템
-        tk.Label(sm, text="2 · 재료 · 완성템  (재료 클릭=+1 · 우클릭=−1)", bg=BG, fg=TEXT, font=self.f_bold,
+        tk.Label(sm, text="2 · 재료 · 완성템  (재료 클릭=+1·우클릭=−1 · 완성템 클릭=+1 최대 4장·우클릭=−1)", bg=BG, fg=TEXT, font=self.f_bold,
                  anchor="w").pack(fill="x", padx=(0, 6), pady=(8, 2))
         self.starter_comp_flow = FlowFrame(sm, bg=BG, hgap=4, vgap=4)
         self.starter_comp_flow.pack(fill="x", padx=(0, 6), pady=(0, 5))
 
         irow = tk.Frame(sm, bg=BG)
         irow.pack(fill="x", padx=(0, 6), pady=(3, 2))
-        tk.Label(irow, text="보유 완성템", bg=BG, fg=MUTED, font=self.f_small).pack(side="left")
+        self.starter_items_lbl = tk.Label(irow, text="보유 완성템", bg=BG, fg=MUTED, font=self.f_small)
+        self.starter_items_lbl.pack(side="left")
         self.starter_all_btn = FlatButton(irow, "전체 보기", self._starter_toggle_all, bg=CARD, fg=MUTED,
                                           hover=CARD2, padx=7, pady=2, font=self.f_small)
         self.starter_all_btn.pack(side="right")
@@ -5861,9 +6054,11 @@ class OverlayApp:
         self.starter_decks_title.pack(fill="x", padx=(0, 6), pady=(8, 2))
         self.starter_decks_box = tk.Frame(sm, bg=BG)
         self.starter_decks_box.pack(fill="x", padx=(0, 6), pady=(0, 4))
-        note = tk.Label(sm, text="점수 = 기물 일치(캐리 12·탱커 8·서브 6, 2★ ×1.2) + 덱에서 실제 켜지는 공유 시너지 8(선택 2명↑ +2) "
-                                 "+ 템 궁합(캐리 BiS 20·제작 가능 17·재료 절반 3.5) + 티어·평균등수 보정. "
-                                 "궁합 % = 기물 30·시너지 30·템 40 가중(템 미선택 시 50/50).",
+        note = tk.Label(sm, text="점수 = 기물 일치(캐리 12·탱커 8·서브 6, 2★ ×1.2·3★ ×1.4) + 덱에서 실제 켜지는 공유 시너지 8(선택 2명↑ +2) "
+                                 "+ 리롤 중복 가산(페어: 캐리 +2.5·장당 +0.5 최대 +4.0 · 탱커 +1.5·+0.3 최대 +2.4 · 서브·서포터 +0.8·+0.2 최대 +1.4, "
+                                 "리롤 성급: 캐리 2★ +1.2·3★ +2.4) "
+                                 "+ 템 궁합(캐리 BiS 20·제작 가능 17·재료 절반 3.5 · 중복 장: 요구 장수까지 ×0.8, 남는 장 ×0.3) + 티어·평균등수 보정. "
+                                 "궁합 % = 기물 30·시너지 30·템 40 가중(템 미선택 시 50/50) · 중복 기물은 시너지에 중복 반영되지 않습니다.",
                        bg=BG, fg=DIM, font=self.f_tiny, justify="left", anchor="w")
         note.pack(fill="x", padx=(0, 6), pady=(2, 12))
         self._wrap_pair(note, sm, 12)
@@ -5884,14 +6079,32 @@ class OverlayApp:
 
     def _starter_render_sel(self, res):
         self.starter_sel_flow.clear()
+        has_dup = any(int(s.get("qty") or 1) >= 2 for s in self.starter_selected)
+        try:
+            if has_dup:
+                self.starter_dup_lbl.pack(fill="x", padx=(0, 6), pady=(0, 4), after=self.starter_sel_flow)
+            else:
+                self.starter_dup_lbl.pack_forget()
+        except Exception:
+            pass
         if not self.starter_selected:
             self.starter_sel_flow.add(tk.Label(self.starter_sel_flow, text="기물을 눌러 추가하세요.",
                                                bg=BG, fg=DIM, font=self.f_small))
         for s in self.starter_selected:
-            b = FlatButton(self.starter_sel_flow, "%s %d★" % (s["name"], s["star"]),
-                           lambda n=s["name"]: self._starter_cycle_champ(n),
-                           bg=CHIP_ON_BG, fg=CHIP_ON_FG, hover=CHIP_ON_HOVER, padx=7, pady=2, font=self.f_small)
-            self.starter_sel_flow.add(b)
+            name = s["name"]
+            qty = int(s.get("qty") or 1)
+            grp = tk.Frame(self.starter_sel_flow, bg=CHIP_ON_BG)
+            FlatButton(grp, "%s %d★" % (name, s["star"]), lambda n=name: self._starter_cycle_champ(n),
+                       bg=CHIP_ON_BG, fg=CHIP_ON_FG, hover=CHIP_ON_HOVER, padx=7, pady=2, font=self.f_small).pack(side="left")
+            FlatButton(grp, "−", lambda n=name: self._starter_sub_champ(n),
+                       bg=CHIP_ON_BG, fg=CHIP_ON_FG, hover=CHIP_ON_HOVER, padx=5, pady=2, font=self.f_small).pack(side="left")
+            tk.Label(grp, text="×%d" % qty, bg=GOLD if qty >= 2 else CHIP_ON_BG,
+                     fg="#111827" if qty >= 2 else CHIP_ON_FG, font=self.f_small, padx=4, pady=2).pack(side="left")
+            FlatButton(grp, "+", lambda n=name: self._starter_add_champ(n),
+                       bg=CHIP_ON_BG, fg=CHIP_ON_FG, hover=CHIP_ON_HOVER, padx=5, pady=2, font=self.f_small).pack(side="left")
+            FlatButton(grp, "×", lambda n=name: self._starter_remove_champ(n),
+                       bg=CHIP_ON_BG, fg=CHIP_ON_FG, hover=CHIP_ON_HOVER, padx=5, pady=2, font=self.f_small).pack(side="left")
+            self.starter_sel_flow.add(grp)
         self.starter_sel_flow.after_idle(self.starter_sel_flow.relayout)
 
     def _starter_render_picker(self):
@@ -5911,7 +6124,7 @@ class OverlayApp:
         # 검색 필터
         raw = (self.starter_query or "").strip()
         q = raw.lower()
-        sel_names = {s["name"] for s in self.starter_selected}
+        sel_qty = {s["name"]: int(s.get("qty") or 1) for s in self.starter_selected}
         champs = list(c["champs"])
         if self.starter_cost != "all":
             champs = [ch for ch in champs if str(ch.get("cost")) == str(self.starter_cost)]
@@ -5926,9 +6139,10 @@ class OverlayApp:
                                                 bg=BG, fg=DIM, font=self.f_small))
         for ch in champs:
             name = ch.get("name", "")
-            on = name in sel_names
+            qty = sel_qty.get(name, 0)
+            on = qty > 0
             un = "해금" in str(ch.get("note") or "")
-            label = "%s %s%s" % (name, int(ch.get("cost") or 0), "코" + ("·해금" if un else ""))
+            label = "%s %s%s%s" % (name, int(ch.get("cost") or 0), "코" + ("·해금" if un else ""), (" ×%d" % qty) if qty >= 2 else "")
             b = FlatButton(self.starter_pick_flow, label, lambda n=name: self._starter_add_champ(n),
                            bg=CHIP_ON_BG if on else CARD2, fg=CHIP_ON_FG if on else TEXT,
                            hover=CHIP_ON_HOVER if on else CARD_HOVER, padx=7, pady=2, font=self.f_small)
@@ -5951,15 +6165,26 @@ class OverlayApp:
 
     def _starter_render_items(self, res):
         c = starter_ctx(self.data)
-        picked = set(self.starter_picked)
+        picked = self.starter_picked if isinstance(self.starter_picked, dict) else starter_normalize_picked(self.starter_picked)
         tier_of = {it.get("name"): it.get("tier", "") for it in c["slam_items"]}
+        total = sum(int(v or 0) for v in picked.values())
+        kinds = sum(1 for v in picked.values() if int(v or 0) > 0)
+        try:
+            label_txt = "보유 완성템"
+            if total:
+                label_txt += " (%d장%s)" % (total, (" · %d종" % kinds) if total != kinds else "")
+            self.starter_items_lbl.configure(text=label_txt)
+        except Exception:
+            pass
 
         def make_chip(flow, name):
-            on = name in picked
-            label = name + ((" " + tier_of[name]) if tier_of.get(name) else "")
-            b = FlatButton(flow, label, lambda n=name: self._starter_toggle_item(n),
+            q = int(picked.get(name, 0) or 0)
+            on = q > 0
+            label = name + ((" " + tier_of[name]) if tier_of.get(name) else "") + ((" ×%d" % q) if q >= 2 else "")
+            b = FlatButton(flow, label, lambda n=name: self._starter_add_item(n),
                            bg=CHIP_ON_BG if on else CARD2, fg=CHIP_ON_FG if on else TEXT,
                            hover=CHIP_ON_HOVER if on else CARD_HOVER, padx=7, pady=2, font=self.f_small)
+            b.bind("<Button-3>", lambda _e, n=name: self._starter_sub_item(n))
             flow.add(b)
 
         self.starter_item_flow.clear()
@@ -6059,7 +6284,8 @@ class OverlayApp:
             note.pack(fill="x", padx=8, pady=(0, 1))
             self._wrap_pair(note, card, 22)
             if s["holders"]:
-                htxt = " · ".join("%d★ %s (%s)" % (h["star"], h["name"], h["why"]) for h in s["holders"])
+                htxt = " · ".join("%d★ %s%s (%s)" % (h["star"], h["name"], (" ×%d" % h["qty"]) if int(h.get("qty") or 1) >= 2 else "", h["why"])
+                                     for h in s["holders"])
                 hold = tk.Label(card, text="추천 장착자: " + htxt, bg=CARD, fg=CHIP_ON_FG, font=self.f_small,
                                 anchor="w", justify="left")
                 hold.pack(fill="x", padx=8, pady=(0, 5))
@@ -6110,7 +6336,8 @@ class OverlayApp:
             self._wrap_pair(meta, card, 24)
 
             if d["hits"]:
-                hit_txt = " · ".join("%s(%s %d★)" % (h["name"], STARTER_ROLE_KO.get(h["role"], h["role"]), h["star"])
+                hit_txt = " · ".join("%s(%s %d★%s)" % (h["name"], STARTER_ROLE_KO.get(h["role"], h["role"]), h["star"],
+                                                       (" ×%d" % h["qty"]) if int(h.get("qty") or 1) >= 2 else "")
                                      for h in d["hits"])
             else:
                 hit_txt = "직접 일치 없음"
@@ -6121,12 +6348,18 @@ class OverlayApp:
                 syn_parts.append("1명 " + "·".join(d["shared_inc"]))
             syn_txt = " / ".join(syn_parts) if syn_parts else "공유 시너지 없음"
             if d["has_items"]:
-                ok_txt = " · ".join(d["matched"][:4]) if d["matched"] else "없음"
+                mq = d.get("matched_qty") or {}
+                ok_txt = " · ".join((it + ((" ×%d" % mq[it]) if int(mq.get(it) or 1) >= 2 else "")) for it in d["matched"][:4]) if d["matched"] else "없음"
                 miss_txt = " · ".join(d["missing"][:2])
                 item_txt = "✓ " + ok_txt + (("  / 부족 " + miss_txt) if miss_txt else "")
             else:
                 item_txt = "핵심템 " + (" · ".join(d["carry_items"][:3]) if d["carry_items"] else "-")
-            for tag, val, fg in (("겹치는 기물", hit_txt, TEXT), ("시너지", syn_txt, TEXT), ("템", item_txt, TEXT)):
+            rows = [("겹치는 기물", hit_txt, TEXT)]
+            if d.get("pairs"):
+                pair_txt = " · ".join("%s %s ×%d (+%.1f)" % (p["label"], p["name"], p["qty"], p["bonus"]) for p in d["pairs"])
+                rows.append(("중복", pair_txt, GOLD))
+            rows += [("시너지", syn_txt, TEXT), ("템", item_txt, TEXT)]
+            for tag, val, fg in rows:
                 lbl = tk.Label(card, text="%s  %s" % (tag, val), bg=CARD, fg=fg, font=self.f_small,
                                anchor="w", justify="left")
                 lbl.pack(fill="x", padx=8, pady=(0, 1))
@@ -6202,6 +6435,23 @@ def self_test(out_path="tft_overlay_selftest.txt"):
             sr_slam = starter_recommend(s_sel, {"sword": 1, "bow": 1, "glove": 1}, [], data, top_n=5)
             sr_ad = starter_recommend(s_sel, {}, ["무한의 대검", "최후의 속삭임", "쇼진의 창"], data, top_n=5)
             sr_bru = starter_recommend(s_sel, {}, ["거인의 결의", "피바라기", "쇼진의 창"], data, top_n=5)
+            # 중복 기물(잭스 1★ ×2)·중복 완성템(쇼진 ×2/×4) 검증
+            s_jax1 = starter_recommend([{"name": "잭스", "star": 1}], {}, ["거인의 결의", "피바라기", "쇼진의 창"], data, top_n=50)
+            s_jax2 = starter_recommend([{"name": "잭스", "star": 1, "qty": 2}], {}, ["거인의 결의", "피바라기", "쇼진의 창"], data, top_n=50)
+            j1 = next(x for x in s_jax1["decks"] if "잭스 리롤" in x["name"])
+            j2 = next(x for x in s_jax2["decks"] if "잭스 리롤" in x["name"])
+            dup_traits = [t for t in s_jax2["traits"] if t["t"] in ("경호대", "EDM", "신속타격대")]
+            s_dup_items = starter_recommend([{"name": "징크스", "star": 1}], {}, {"구인수의 격노검": 4}, data, top_n=50)
+            s_sena2 = starter_recommend([{"name": "세나", "star": 1}], {}, ["쇼진의 창", "쇼진의 창"], data, top_n=50)
+            dup_ok = bool(
+                j2["total"] > j1["total"]
+                and j2["dup_bonus"] == 2.5
+                and len(j2["pairs"]) == 1 and j2["pairs"][0]["label"] == "페어 보유"
+                and len(dup_traits) == 3 and all(t["cnt"] == 1 for t in dup_traits)
+                and all(d["match_pct"] <= 100 for d in s_dup_items["decks"])
+                and all(d["match_pct"] <= 100 for d in s_sena2["decks"])
+                and s_sena2["picked"] == {"쇼진의 창": 2}
+            )
             ad_names = [d["name"] for d in sr_ad["decks"]]
             bru_names = [d["name"] for d in sr_bru["decks"]]
             starter_ok = bool(
@@ -6213,8 +6463,9 @@ def self_test(out_path="tft_overlay_selftest.txt"):
                 and any("재즈 징크스" in n for n in ad_names)
                 and any("고풍 자야" in n for n in ad_names)
                 and any("잭스 리롤" in n for n in bru_names)
+                and dup_ok
             )
-            starter_summary = "OK" if starter_ok else "FAIL ad=%s bru=%s" % (ad_names, bru_names)
+            starter_summary = "OK" if starter_ok else "FAIL ad=%s bru=%s dup=%s" % (ad_names, bru_names, dup_ok)
         except Exception as exc:
             starter_summary = "FAIL %r" % (exc,)
         metric_count = sum(1 for t in tiers
